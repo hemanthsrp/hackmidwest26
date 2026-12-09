@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { SupportContact } from "@/components/support-contact";
+
+// Rendered per request so the contact follows SUPPORT_EMAIL on the host.
+export const dynamic = "force-dynamic";
 
 export default function PrivacyPage() {
   return (
@@ -8,7 +12,7 @@ export default function PrivacyPage() {
       </Link>
       <p className="eyebrow">BETA DATA NOTICE</p>
       <h1>Privacy at Folio</h1>
-      <p className="legal-updated">Last updated October 11, 2026</p>
+      <p className="legal-updated">Last updated December 8, 2026</p>
 
       <section>
         <h2>What the public demo uses</h2>
@@ -73,10 +77,19 @@ export default function PrivacyPage() {
           official Robinhood consent screen if you choose to connect an account.
         </p>
         <p>
-          Hosting providers may process connection and service logs to operate
-          the app. The exact retention period depends on the selected hosting
-          configuration and must be published by the beta operator before
-          public sign-up opens.
+          Folio&apos;s service logs record requests and errors so the app can be
+          operated. They rotate automatically: each service keeps at most three
+          10 MB log files, and the oldest is deleted first. They are not copied
+          to any other logging service. The hosting provider may keep its own
+          connection logs under its terms.
+        </p>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>
+          For privacy questions, data export or deletion help, or support,
+          contact <SupportContact />.
         </p>
       </section>
 

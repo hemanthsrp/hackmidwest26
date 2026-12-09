@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { SupportContact } from "@/components/support-contact";
+
+// Rendered per request so the contact follows SUPPORT_EMAIL on the host.
+export const dynamic = "force-dynamic";
 
 export default function TermsPage() {
   return (
@@ -8,7 +12,7 @@ export default function TermsPage() {
       </Link>
       <p className="eyebrow">BETA USE</p>
       <h1>Using Folio</h1>
-      <p className="legal-updated">Last updated October 11, 2026</p>
+      <p className="legal-updated">Last updated December 8, 2026</p>
 
       <section>
         <h2>Research information only</h2>
@@ -41,6 +45,13 @@ export default function TermsPage() {
           numbers in a message. If you connect Robinhood, Folio receives
           limited portfolio data under your separate Robinhood authorization;
           this connection is read only in Folio and cannot place trades.
+        </p>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>
+          Questions about these terms or the service: <SupportContact />.
         </p>
       </section>
 

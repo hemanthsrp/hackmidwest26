@@ -52,6 +52,9 @@ services:
       RESEARCH_DATABASE_URL: postgresql+psycopg://folio:${POSTGRES_PASSWORD}@database:5432/folio
       DATABASE_URL: postgresql://folio:${POSTGRES_PASSWORD}@database:5432/folio
       SERVICE_ASSERTION_SECRET: ${SERVICE_ASSERTION_SECRET:?Set SERVICE_ASSERTION_SECRET in .env}
+      # Robinhood stays off on a hosted deploy until Robinhood approves the hosted
+      # platform; it cannot be turned on from the host's .env.
+      ROBINHOOD_MCP_ENABLED: "false"
       ROBINHOOD_REDIRECT_URI: ${ROBINHOOD_REDIRECT_URI:-}
       AUTH_URL: ${AUTH_URL:?Set AUTH_URL in .env}
       DECISION_NLP_MODEL: ${DECISION_NLP_MODEL:-}
