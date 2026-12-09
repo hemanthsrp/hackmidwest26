@@ -1,0 +1,56 @@
+name: Uptime
+
+# Every 10 minutes, calls the deployed app's /api/health over HTTPS (checking the
+# certificate too). When it fails twice in a row, opens one issue labelled "uptime"
+# (GitHub notifies watchers); when it passes again, closes that issue. It does
+# nothing until deploys are on (DEPLOY_ENABLED) and PUBLIC_URL is set.
+# GitHub may start scheduled runs late, and pauses them after 60 days with no
+# repository activity. Setup: docs/DEPLOYMENT.md.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Health check
+    if: vars.DEPLOY_ENABLED == 'true' && vars.PUBLIC_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEALTH_URL: ${{ vars.PUBLIC_URL }}/api/health
+      TITLE: Folio is down
+    steps:
+      - name: Call /api/health, then open or close the uptime issue
+        run: |
+          set -uo pipefail
+          check() { curl --fail --silent --show-error --max-time 15 "$HEALTH_URL" 2>&1; }
+          if result=$(check) || { sleep 30; result=$(check); }; then
+            up=true
+          else
+            up=false
+          fi
+          echo "up=$up: $result"
+          open=$(gh issue list --label uptime --state open --json number --jq '.[0].number // empty')
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$up" = false ] && [ -z "$open" ]; then
+            gh label create uptime --color B60205 --description "Opened and closed by the Uptime workflow" 2>/dev/null || true
+            gh issue create --label uptime --title "$TITLE" \
+              --body "$HEALTH_URL failed twice, 30 seconds apart, at $now: \`$result\`. This issue closes itself when the check passes again. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            exit 1
+          elif [ "$up" = false ]; then
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Back up: $HEALTH_URL passed at $now."
+          fi

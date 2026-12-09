@@ -33,3 +33,6 @@ Thumbs.db
 *.pem
 *.key
 kubeconfig*
+
+# Nightly database backups when compose.deploy.yml runs from this folder
+backups/

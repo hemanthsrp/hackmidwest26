@@ -1,11 +1,12 @@
 # CI/CD
 
-Two GitHub Actions workflows. Nothing is provisioned by them: deploying needs a host you set up yourself, and stays off until you turn it on.
+Three GitHub Actions workflows. Nothing is provisioned by them: deploying needs a host you set up yourself, and stays off until you turn it on.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | every push and pull request | Frontend typecheck, tests, build and `npm audit`; each Python service's tests as its own job; a build of all five Docker images (not pushed); a check of `compose.deploy.yml` |
+| [`ci.yml`](../.github/workflows/ci.yml) | every push and pull request | Frontend typecheck, tests, build and `npm audit`; each Python service's tests as its own job; a build of all five Docker images (not pushed); a check of `compose.deploy.yml`; a backup-and-restore of a fresh database |
 | [`cd.yml`](../.github/workflows/cd.yml) | CI passing on a push to `main`; or by hand | **Publish:** push the five images to GitHub Container Registry as `ghcr.io/hemanthsrp/hackmidwest26/<image>:<commit sha>` and `:main`. **Deploy** (only when switched on): roll that SHA out to one Docker host over SSH, then check `/api/health` |
+| [`uptime.yml`](../.github/workflows/uptime.yml) | every 10 minutes, once deploys are on and `PUBLIC_URL` is set | Calls `PUBLIC_URL/api/health`. After two failures 30 seconds apart it opens one issue labelled `uptime`, so GitHub notifies you; when the check passes again it closes that issue. Scheduled runs can start late, and GitHub pauses them after 60 days without repository activity |
 
 Images: `frontend`, `frontend-migrator`, `research-api`, `scraper-analysis`, `volatility-surface-builder` (internal-only; supplies the options-volatility input to live assessments).
 
@@ -23,11 +24,12 @@ The docs in [AKAMAI_FEASIBILITY.md](AKAMAI_FEASIBILITY.md) require approval of a
    AUTH_SECRET=...                 # 32+ random bytes
    SERVICE_ASSERTION_SECRET=...    # 32+ random bytes, different from AUTH_SECRET
    AUTH_URL=https://your.domain    # the public HTTPS address
-   HOST_PORT=3100                  # loopback port the reverse proxy forwards to
+   DOMAIN=your.domain              # the same host name, for the HTTPS certificate
+   HOST_PORT=3100                  # loopback port for the deploy's health check
    ```
 
-   Optional: `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL`, `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (with `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`; it also needs a real `SEC_EDGAR_USER_AGENT` contact in `scraper-analysis.env`). Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
-3. Put an HTTPS reverse proxy (Caddy, nginx) in front of `127.0.0.1:$HOST_PORT`. The stack publishes no other port; Postgres and the internal APIs are reachable only inside the Compose network.
+   Optional: `BACKUP_KEEP_DAYS` (default 14), `SUPPORT_EMAIL`, `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL`, `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (with `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`; it also needs a real `SEC_EDGAR_USER_AGENT` contact in `scraper-analysis.env`). Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
+3. Point the domain's DNS (an `A` record, plus `AAAA` for IPv6) at the host, and allow only ports 22, 80 and 443 in the host's firewall (on Linode, a Cloud Firewall). The stack's `https` service (Caddy) gets and renews the Let's Encrypt certificate for `DOMAIN` by itself and forwards to the frontend; Postgres and the internal APIs are reachable only inside the Compose network.
 
 **On GitHub** (Settings)
 
@@ -40,7 +42,7 @@ The docs in [AKAMAI_FEASIBILITY.md](AKAMAI_FEASIBILITY.md) require approval of a
 | | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, checked against the host's real fingerprint; the job refuses unknown host keys |
 | Variables | `DEPLOY_ENABLED` | `true` to switch deploys on; anything else keeps them off |
 | | `DEPLOY_PATH` | Optional, default `/opt/folio` |
-| | `PUBLIC_URL` | Optional, shown on the deployment |
+| | `PUBLIC_URL` | The public address, e.g. `https://your.domain`. Shown on the deployment and checked by `uptime.yml`; set it to get downtime alerts |
 
 The deploy logs the host in to the registry with the run's short-lived token and logs out after pulling, so no registry credential is stored on the host.
 
@@ -50,7 +52,34 @@ The deploy logs the host in to the registry with the run's short-lived token and
 2. The deploy job waits for approval in the `production` environment.
 3. On the host it pulls the images for that SHA, runs `docker compose up -d --wait` (migrations and the scraper schema run first, as in local Compose), records the SHA in `DEPLOYED_TAG` and calls `/api/health`. A service that does not become healthy within 5 minutes fails the job.
 
-Deploys run one at a time, in order. The Postgres data lives in the `folio-data` volume and survives redeploys; back it up separately.
+Deploys run one at a time, in order. The Postgres data lives in the `folio-data` volume and survives redeploys.
+
+## Backups and restore
+
+The stack's `backup` service writes one `pg_dump` file a night at 03:00 UTC to `backups/folio-<UTC time>.dump` in the deploy folder, and deletes files older than `BACKUP_KEEP_DAYS` (default 14). It logs `backup written: …` or `backup FAILED`:
+
+```sh
+docker compose -f compose.deploy.yml logs backup
+```
+
+Those files sit on the same disk as the database, so copy them off the host too, for example by turning on your provider's host backups (Linode Backups) or by pulling them to another machine:
+
+```sh
+rsync -a deploy@your.host:/opt/folio/backups/ ~/folio-backups/
+```
+
+CI's *Database schema on a fresh database* job takes a backup the same way, restores it into an empty database and checks every table's row count matches.
+
+**Restore** (on the host, in the deploy folder). This replaces the live database with the backup; everything written since that backup is lost.
+
+```sh
+export IMAGE_TAG=$(cat DEPLOYED_TAG)
+docker compose -f compose.deploy.yml stop https frontend research-api scraper-analysis backup
+docker compose -f compose.deploy.yml exec -T database dropdb -U folio folio
+docker compose -f compose.deploy.yml exec -T database createdb -U folio folio
+docker compose -f compose.deploy.yml exec -T database pg_restore -U folio --dbname=folio --no-owner --exit-on-error < backups/folio-<UTC time>.dump
+docker compose -f compose.deploy.yml up -d --wait
+```
 
 ## Database schema
 
@@ -70,6 +99,6 @@ Actions → CD → Run workflow on `main`, with **image_tag** set to an earlier 
 
 ## Not covered yet
 
-- No HTTPS or domain setup; the reverse proxy is yours to configure.
-- No database backups or log shipping.
+- Backups stay on the host until you copy them off (see *Backups and restore*).
+- No log shipping; each service keeps at most three 10 MB log files.
 - Robinhood linking stays off on hosted deployments until the platform approval in [PUBLIC_BETA_READINESS.md](PUBLIC_BETA_READINESS.md).

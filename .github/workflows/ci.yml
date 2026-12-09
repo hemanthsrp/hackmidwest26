@@ -172,6 +172,21 @@ jobs:
           done
       - name: Store one record of every kind
         run: python scripts/check-database-schema.py
+      # The deploy's nightly backup (compose.deploy.yml, "backup") and the restore in
+      # docs/DEPLOYMENT.md, inside the database container so the tools match the server.
+      - name: Back up and restore into an empty database; every table's rows match
+        env:
+          DB: ${{ job.services.database.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$DB" pg_dump -U folio --format=custom --file=/tmp/folio.dump folio
+          docker exec "$DB" createdb -U folio restored
+          docker exec "$DB" pg_restore -U folio --dbname=restored --no-owner --exit-on-error /tmp/folio.dump
+          counts='select string_agg(table_schema||'"'"'.'"'"'||table_name||'"'"'='"'"'||(xpath('"'"'/row/c/text()'"'"', query_to_xml(format('"'"'select count(*) c from %I.%I'"'"', table_schema, table_name), false, true, '"'"''"'"')))[1]::text, '"'"' '"'"' order by table_schema, table_name) from information_schema.tables where table_schema in ('"'"'public'"'"', '"'"'drizzle'"'"') and table_type = '"'"'BASE TABLE'"'"''
+          original=$(docker exec "$DB" psql -U folio -d folio -tAc "$counts")
+          restored=$(docker exec "$DB" psql -U folio -d restored -tAc "$counts")
+          echo "original: $original"; echo "restored: $restored"
+          test -n "$original" && test "$original" = "$restored"
 
   deploy-config:
     name: Deploy stack config
@@ -185,4 +200,5 @@ jobs:
           SERVICE_ASSERTION_SECRET: placeholder
           AUTH_SECRET: placeholder
           AUTH_URL: https://example.invalid
+          DOMAIN: example.invalid
         run: docker compose -f compose.deploy.yml config --quiet
