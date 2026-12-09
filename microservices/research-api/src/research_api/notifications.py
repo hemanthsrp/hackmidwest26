@@ -30,16 +30,19 @@ OUTBOX_TRANSITIONS = {
 }
 
 
+# Shown in notification titles: where the evidence leans, never an instruction to trade.
+LABEL_TEXT = {'buy': 'evidence leans positive', 'sell': 'evidence leans negative', 'hold': 'mixed evidence'}
+
 class OutboxTransitionError(ValueError):
     """The entry is not in a state that allows the requested move."""
 
 
 def publish_research_change(user_id, symbol, assessment, previous_label, preferences):
     label=assessment.get('label')
-    if label not in {'buy','hold','sell'} or label==previous_label:return None
+    if label not in LABEL_TEXT or label==previous_label:return None
     day=datetime.now(timezone.utc).date().isoformat()
     key=hashlib.sha256(f'{user_id}:{symbol}:{label}:{day}'.encode()).hexdigest()[:32]
-    value={'id':key,'symbol':symbol,'title':f'{symbol} research changed to {label}','body':'Review the latest attributable evidence and uncertainty before drawing conclusions.','read':False,'created_at':datetime.now(timezone.utc).isoformat()}
+    value={'id':key,'symbol':symbol,'title':f'{symbol} research changed: {LABEL_TEXT[label]}','body':'Review the latest attributable evidence and uncertainty before drawing conclusions.','read':False,'created_at':datetime.now(timezone.utc).isoformat()}
     existing={r['key'] for r in storage.read(user_id,'notification')}
     existing_email={r['key'] for r in storage.read(user_id,'email_outbox')}
     if preferences.get('inAppAlerts') and key not in existing:storage.write(user_id,'notification',key,value)

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { useApp } from "./shell";
+import { stanceText } from "@/lib/market";
 
 type RecordMode = "live" | "cached" | "sample";
 type Evidence = {
@@ -134,7 +135,7 @@ export function ResearchAssessment({ symbol }: { symbol: string }) {
       ) : result && (
         <div className="panel assessment research-detail">
           <div className="card-row">
-            <span className={`badge ${result.assessment.label.toLowerCase()}`}>{result.assessment.label.replaceAll("_", " ")} research</span>
+            <span className={`badge ${result.assessment.label.toLowerCase()}`}>{stanceText(result.assessment.label)}</span>
             <span className="tiny-tag">{result.data_mode.toUpperCase()} · {result.freshness?.status || "snapshot"}</span>
           </div>
           {result.data_mode !== "live" && <p role="status">{result.data_mode === "sample" ? "Illustrative fixture only; not current market research." : "Cached research; review timestamps before use."}</p>}

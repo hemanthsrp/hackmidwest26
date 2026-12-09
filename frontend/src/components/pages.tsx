@@ -29,6 +29,7 @@ import {
   pct,
   type Stock,
   type Article,
+  stanceText,
 } from "@/lib/market";
 import {
   normalizePortfolioPositions,
@@ -39,13 +40,7 @@ import { ResearchAssessment } from "./research-assessment";
 function Badge({ stance }: { stance: string }) {
   return (
     <span className={`badge ${stance.toLowerCase()}`}>
-      {stance === "buy"
-        ? "Buy research"
-        : stance === "sell"
-          ? "Sell research"
-          : stance === "hold"
-            ? "Hold"
-            : stance.replaceAll("_", " ")}
+      {stanceText(stance)}
     </span>
   );
 }
@@ -444,8 +439,8 @@ export function Trending() {
   const [query, setQuery] = useState("");
   const categories = [
     "All",
-    "Buy",
-    "Sell",
+    "Leans positive",
+    "Leans negative",
     "Hot in finance",
     "Hot in tech",
     "Hot in commodities",
@@ -453,8 +448,8 @@ export function Trending() {
   const filtered = stocks.filter(
     (s) =>
       (section === "All" ||
-        (section === "Buy" && s.stance === "buy") ||
-        (section === "Sell" && s.stance === "sell") ||
+        (section === "Leans positive" && s.stance === "buy") ||
+        (section === "Leans negative" && s.stance === "sell") ||
         (section === "Hot in finance" && s.industry === "Finance") ||
         (section === "Hot in tech" &&
           ["AI", "Technology"].includes(s.industry)) ||
@@ -503,11 +498,7 @@ export function Trending() {
         <h2>
           {section === "All"
             ? "Market watch"
-            : section === "Buy"
-              ? "Buy research"
-              : section === "Sell"
-                ? "Sell research"
-                : section}
+            : section}
         </h2>
         <div className="search">
           <Search size={15} />
@@ -545,7 +536,7 @@ export function Trending() {
         </>
       ) : (
         <LiveFeed
-          endpoint={`trending?section=${({ All: "all", Buy: "buy", Sell: "sell", "Hot in finance": "finance", "Hot in tech": "technology", "Hot in commodities": "commodities" } as Record<string, string>)[section]}`}
+          endpoint={`trending?section=${({ All: "all", "Leans positive": "buy", "Leans negative": "sell", "Hot in finance": "finance", "Hot in tech": "technology", "Hot in commodities": "commodities" } as Record<string, string>)[section]}`}
           search={query}
         />
       )}

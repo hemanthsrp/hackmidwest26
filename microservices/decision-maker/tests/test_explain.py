@@ -115,7 +115,7 @@ def test_the_data_block_carries_the_decision_and_the_questions_matches_first() -
 
     data = agent.data()
     assert data["decision"]["assessment"] == "buy"
-    assert data["decision"]["why"].startswith("Assessment: buy.")
+    assert data["decision"]["why"].startswith("Assessment: evidence leans positive.")
     assert data["evidence"][0]["id"] == "n3"
     assert {s["name"] for s in data["signals"]} >= {"30-day price change", "ATM implied volatility"}
     assert "<question>What about the inquiry?</question>" in agent.prompts[0]
@@ -254,7 +254,7 @@ def test_lead_sentence_states_the_label_and_why_the_bar_was_raised() -> None:
 
     text = lead_sentence(decision)
 
-    assert text.startswith("Assessment: hold.")
+    assert text.startswith("Assessment: mixed evidence.")
     assert "options show steep downside skew; news reports a scheduled event ahead" in text
 
 
