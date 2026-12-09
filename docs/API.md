@@ -1,6 +1,6 @@
 # API reference
 
-Every HTTP route and MCP tool in the repo, as of `endpoint-cleanup`. This is a **reference for what exists**, not a frozen contract: the v0 contract is still a proposal in [api-contract-v0.md](api-contract-v0.md) (Gate 0). Service READMEs hold the detail; this page is the index.
+Every HTTP route and MCP tool in the repo, as of `endpoint-cleanup`. This is a **reference for what exists**. The original v0 contract proposal is archived in [archive/api-contract-v0.md](archive/api-contract-v0.md). Service READMEs hold the detail; this page is the index.
 
 Add new endpoints to this page in the same PR that adds them (see "Adding an endpoint").
 
@@ -105,6 +105,24 @@ The universe is a curated, committed list (`research_api/universe.py`, dated by 
 
 Scored stocks come first by score descending (ties keep curated order), then unscored stocks in curated order. An unscored stock is not a negative signal; it means no stored evidence. Today the store holds little beyond AAPL, so most rows are unscored until symbols are ingested (`scraper-analysis` `POST /ingest/run`). Results are cached for 5 minutes per industry, except outages. The frontend should link each row to `POST /v0/research-assessments` for the full analysis.
 
+### Signed-in API (`/v1`)
+
+Every `/v1` route needs `Authorization: Bearer <service assertion>`: a short-lived token the frontend signs with `SERVICE_ASSERTION_SECRET` (`sub` = the user id, `aud` = `research-api`, `exp` = expiry). A missing, expired or tampered assertion is `401`. The browser never calls research-api directly; it goes through the frontend's `/api/service/*` proxy (an allow-list) or a dedicated `/api` route.
+
+| Method and path | Does |
+|---|---|
+| `GET /v1/home-feed`, `GET /v1/trending?section=` | Feed and trending lists, labelled by the stored-evidence assessment. `section`: `all`, `buy`, `sell` or an industry |
+| `GET /v1/industries`, `GET /v1/industries/{slug}` | Industries and their covered stocks |
+| `GET /v1/stocks/{symbol}`, `GET /v1/stocks/{symbol}/history` | One stock's stored assessment and evidence; its price history |
+| `POST /v1/chat/stream` | Chat answer as server-sent events (used by `/api/chat`). `POST /v1/chat/turn` is an older non-streaming route the UI does not use (issue #55) |
+| `GET`, `PATCH`, `DELETE /v1/chat-memories` | Facts the user asked chat to remember |
+| `GET /v1/portfolio`, `POST /v1/portfolio/refresh` | The cached Robinhood portfolio; refresh it from Robinhood |
+| `GET /v1/broker-connections`, `POST /v1/broker-connections/robinhood/start`, `POST /v1/broker-connections/robinhood/callback`, `DELETE /v1/broker-connections/{id}` | Robinhood connection state, OAuth start and callback, disconnect |
+| `GET /v1/notifications`, `POST /v1/notifications/{id}/read` | In-app notifications |
+| `GET`, `PATCH /v1/notification-preferences`, `PATCH /v1/me/preferences` | Alert and research preferences |
+| `GET /v1/email-outbox`, `POST /v1/email-outbox/{key}/{state}`, `POST /v1/email-outbox/cancel-pending` | The email digest queue, driven by the frontend's digest job |
+| `GET /v1/me/export`, `DELETE /v1/me` | Export or delete the user's research-api records |
+
 ---
 
 ## scraper-analysis
@@ -157,13 +175,12 @@ Read [AGENT_GUIDE.md](../microservices/jev-tool/AGENT_GUIDE.md) before calling. 
 ## Known gaps
 
 - Recommended-stocks scores come from stored evidence, so most of an industry is unscored until its symbols are ingested. The universe list needs a periodic manual review.
-- No endpoint triggers ingestion on demand; `live` assessments read what scraper-analysis has already stored.
-- No streaming or job/poll endpoint. A live assessment blocks for 20 to 30 seconds, so the frontend needs a loading state and a generous timeout.
-- No auth and no rate limiting on any service.
-- The score meaning and the whole v0 contract still need Gate 0 sign-off.
+- A live assessment first asks scraper-analysis to refresh the symbol, so it can block for 20 seconds or more; the frontend shows a loading state and allows up to 120 seconds.
+- The internal services (scraper-analysis, volatility) have no auth of their own; they are reachable only inside the Compose network.
+- Rate limits live in the frontend's `/api` routes, not in research-api (see [ARCHITECTURE.md](ARCHITECTURE.md#data-and-safety-boundaries)).
 
 ## Adding an endpoint
 
 1. Add the route and a test (including its error path).
 2. Add it to this page: method, path, request fields, response fields, errors, and which modes touch live data.
-3. If it changes the frontend-facing contract, update [api-contract-v0.md](api-contract-v0.md) and post a `CONTRACT PROPOSAL` per [AGENTS.md](AGENTS.md).
+3. If it is a `/v1` route the browser needs, add it to the allow-list in `frontend/src/app/api/service/[...path]/route.ts`. If it changes what an existing route returns, record why in [DECISIONS.md](DECISIONS.md).

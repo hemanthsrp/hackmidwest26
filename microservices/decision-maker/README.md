@@ -140,7 +140,7 @@ The volatility service prices every ticker with fixed risk-free-rate and dividen
 - **Bounded.** The newest 300 evidence rows and 100 signal rows per symbol.
 - **Semantic search** embeds the question with the injected embedder, scopes to the symbol first and then ranks that set by pgvector cosine distance. With no embedding it reports that search was unavailable; it does not return some other ordering.
 - **Fixtures in a live store.** Rows with `data_mode: "sample"` are dropped before anything is computed, and reported.
-- **Unjudged news.** Rows stored before Jev was enabled carry no `details.jev` (all 19 AAPL news rows, on 2026-10-10). With an `article_judge` the newest 24 are judged at decision time. Nothing is written back; answers are kept in memory for the life of the process so an article is sent once. Titles and summaries go to TypeSafe, so the source-terms question in `docs/TASKS.md` applies.
+- **Unjudged news.** Rows stored before Jev was enabled carry no `details.jev` (all 19 AAPL news rows, on 2026-10-10). With an `article_judge` the newest 24 are judged at decision time. Nothing is written back; answers are kept in memory for the life of the process so an article is sent once. Titles and summaries go to TypeSafe, so the source-terms question in `docs/archive/TASKS.md` applies.
 
 ## The explanation
 
@@ -173,7 +173,7 @@ Three things about the Akamai endpoint that the code now handles:
 
 ## Response
 
-The shape in `docs/api-contract-v0.md`, with these additions: `query`, `assessment.answer`, `assessment.explanation_points`, and `meta`:
+The shape in `docs/archive/api-contract-v0.md`, with these additions: `query`, `assessment.answer`, `assessment.explanation_points`, and `meta`:
 
 | `meta` key | Contents |
 |---|---|

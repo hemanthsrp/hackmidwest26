@@ -46,7 +46,7 @@ def agent_factory(reply: dict):
 
 
 def assert_contract(response) -> None:
-    """The invariants docs/api-contract-v0.md puts on a success response."""
+    """The invariants docs/archive/api-contract-v0.md puts on a success response."""
     body = response.model_dump(mode="json")
     assessment = body["assessment"]
     returned = {r["id"] for r in body["evidence"]} | {r["id"] for r in body["signals"]}

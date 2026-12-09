@@ -65,7 +65,7 @@ def briefing(symbol: str = Query(..., description="Ticker symbol, e.g. AAPL")) -
     try:
         return JSONResponse(synthesis_agent.generate_briefing(validated))
     except synthesis_agent.BriefingUnavailableError as exc:
-        # Same envelope shape as docs/api-contract-v0.md errors.
+        # Same envelope shape as docs/archive/api-contract-v0.md errors.
         return JSONResponse(
             status_code=503,
             content={

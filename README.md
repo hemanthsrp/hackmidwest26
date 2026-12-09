@@ -74,6 +74,8 @@ and does not provide complete news coverage or a validated assessment.
 - [API documentation](docs/API.md)
 - [Beta readiness and release blockers](docs/PUBLIC_BETA_READINESS.md)
 - [Project decisions](docs/DECISIONS.md)
+- [Deployment, backups and monitoring](docs/DEPLOYMENT.md)
+- [Archive of hackathon planning notes](docs/archive/README.md)
 
 ## Checks
 

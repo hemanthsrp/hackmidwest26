@@ -1,6 +1,6 @@
 """Shapes that cross the decision-maker boundary.
 
-Evidence and signal records follow ``docs/api-contract-v0.md`` and the superset
+Evidence and signal records follow ``docs/archive/api-contract-v0.md`` and the superset
 ``scraper-analysis`` stores (``microservices/scraper-analysis/INTEGRATION.md``).
 ``VolSurfaceSnapshot`` mirrors what ``hemanthsrp/vol-surface-builder`` computes, so
 the math in ``research-api`` can hand its numbers over nearly as they are.
@@ -157,7 +157,7 @@ LIFECYCLE_STAGES = ("fresh", "stale", "archived")
 def current_lifecycle(record: EvidenceRecord, now: datetime) -> EvidenceRecord:
     """Set ``lifecycle_status`` to the furthest stage reached by the stored state or its
     timestamps: fresh -> stale (stale_at passed) -> archived. A port of
-    scraper-analysis/pipeline/lifecycle.py, as docs/EVIDENCE_LIFECYCLE_CONTRACT.md asks
+    scraper-analysis/pipeline/lifecycle.py, as docs/archive/EVIDENCE_LIFECYCLE_CONTRACT.md asks
     query-time checks to stop an overdue lifecycle job leaving a stale row looking current."""
     implied = "fresh"
     if record.archived_at is not None and as_utc(record.archived_at) <= now:

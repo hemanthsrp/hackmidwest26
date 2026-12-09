@@ -2,7 +2,7 @@
 is the demonstrably-executed Strands path: each call is a real agent
 invocation, not a stubbed placeholder -- if Bedrock is unreachable or
 unconfigured, tagging is skipped and the evidence record is returned
-unmodified (graceful degradation per docs/AGENTS.md), never silently faked.
+unmodified (graceful degradation per docs/archive/AGENTS.md), never silently faked.
 """
 
 import json

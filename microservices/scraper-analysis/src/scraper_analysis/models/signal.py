@@ -9,7 +9,7 @@ from .evidence import DataMode
 
 class Signal(BaseModel):
     """Dated, unit-labeled quant/market signal. Matches the v0 contract in
-    docs/ARCHITECTURE.md and docs/api-contract-v0.md (Jet's A1 proposal,
+    docs/ARCHITECTURE.md and docs/archive/api-contract-v0.md (Jet's A1 proposal,
     which references signal `id` from assessment.reason_codes). Historical/
     realized measures only -- never a forward-looking claim without an
     explicit evaluation horizon."""

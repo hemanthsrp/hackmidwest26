@@ -1,12 +1,12 @@
 # Jev integration research
 
-> Repository-status update (2026-10-10): the volatility-surface project is now implemented locally under [`microservices/volatility-surface-builder`](../microservices/volatility-surface-builder/README.md). The dated scaffold description in §2 is historical; the Jev usage guidance remains that numeric options calculations stay in code.
+> Repository-status update (2026-10-10): the volatility-surface project is now implemented locally under [`microservices/volatility-surface-builder`](../../microservices/volatility-surface-builder/README.md). The dated scaffold description in §2 is historical; the Jev usage guidance remains that numeric options calculations stay in code.
 
-> **Status:** Research reference, not a decision record and not an implementation. Nothing here has been called, installed or provisioned. Recommendations are proposals for the team; confirmed choices belong in [DECISIONS.md](DECISIONS.md).
+> **Status:** Research reference, not a decision record and not an implementation. Nothing here has been called, installed or provisioned. Recommendations are proposals for the team; confirmed choices belong in [DECISIONS.md](../DECISIONS.md).
 >
 > **Research date:** 2026-10-10 · **Versions observed:** model `jev-1.13.0` (aliases `jev-latest`, `jev-preview`), Python SDK `typesafe-sdk` 0.7.3 (released 2026-10-09), HTTP API `v1`.
 >
-> **Implementation status (2026-10-10):** the shared Jev tool described in §7 now exists at [`microservices/jev-tool`](../microservices/jev-tool/README.md), built against `typesafe-sdk` 0.7.4, `mcp` 2.1.1 and `strands-agents` 1.59.0. It passes offline tests (real SDK client against a mock HTTP transport, plus a real stdio MCP round trip through Strands' `MCPClient`). **Real calls have since been made** (direct and through MCP); see "Observed results" in §12.
+> **Implementation status (2026-10-10):** the shared Jev tool described in §7 now exists at [`microservices/jev-tool`](../../microservices/jev-tool/README.md), built against `typesafe-sdk` 0.7.4, `mcp` 2.1.1 and `strands-agents` 1.59.0. It passes offline tests (real SDK client against a mock HTTP transport, plus a real stdio MCP round trip through Strands' `MCPClient`). **Real calls have since been made** (direct and through MCP); see "Observed results" in §12.
 >
 > **Evidence labels used throughout**
 >
@@ -37,12 +37,12 @@ Taken from the existing docs; none of this is changed by this document.
 | Area | What the docs say | Source |
 |---|---|---|
 | Product | Evidence-backed stock research aid with an explainable buy/hold/sell assessment, horizon and uncertainty. Not trading, not advice. | [README.md](README.md), [PROJECT_BRIEF.md](PROJECT_BRIEF.md) |
-| Stack (proposed) | Python backend orchestrated with Strands Agents SDK; Next.js/TypeScript frontend; Akamai Cloud hosting and hosted inference | [DECISIONS.md](DECISIONS.md) |
+| Stack (proposed) | Python backend orchestrated with Strands Agents SDK; Next.js/TypeScript frontend; Akamai Cloud hosting and hosted inference | [DECISIONS.md](../DECISIONS.md) |
 | Jev's intended role | "A narrow classification/decision step through MCP"; decision agent "will receive the math agent's results and return a categorical decision" | [README.md](README.md), [DUMP.md](DUMP.md) |
 | Ownership | Jet owns Strands flow, the decision/MCP adapter and Jev (lane A; tasks A1–A3) | [AGENTS.md](AGENTS.md), [TASKS.md](TASKS.md) |
-| Contract | Assessment has `label` (`buy`/`hold`/`sell`/`insufficient_data`), `horizon`, `reason_codes` or evidence IDs, explanation, `generated_at`, `data_mode`, uncertainty statement; numeric score optional and must have a documented meaning | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Contract | Assessment has `label` (`buy`/`hold`/`sell`/`insufficient_data`), `horizon`, `reason_codes` or evidence IDs, explanation, `generated_at`, `data_mode`, uncertainty statement; numeric score optional and must have a documented meaning | [ARCHITECTURE.md](../ARCHITECTURE.md) |
 | Guardrails | A 0–100 score is a labelled heuristic, not a probability. No accuracy claims without time-split evaluation. All external services behind adapters with offline fixtures. Don't silently swap an integration for a mock. Jev claims need an observed call. | [PROJECT_BRIEF.md](PROJECT_BRIEF.md), [AGENTS.md](AGENTS.md) |
-| Open (Gate 0) | "Is JEV accessible and callable through MCP; what is its input/output contract?" Owner: Jet. Evidence needed: observed test call, policy, latency. | [DECISIONS.md](DECISIONS.md) |
+| Open (Gate 0) | "Is JEV accessible and callable through MCP; what is its input/output contract?" Owner: Jet. Evidence needed: observed test call, policy, latency. | [DECISIONS.md](../DECISIONS.md) |
 
 **Repository layout (added 2026-10-10, after the microservice scaffold landed).** The repo now has `frontend/` and `microservices/` with three services: `decision-maker`, `scraper-analysis` and `volatility-surface-builder`. All are empty scaffolds; `microservices/microservices.md` is a heading only. `microservices/decision-maker` (Jet) is the combination layer that makes the final decision; the Jev connection is a shared tool used across services (see §6 and §7). Mapping of the other two folders to lanes is inferred from their names (`scraper-analysis` → Cai's sources and analysis; `volatility-surface-builder` → Hemanth's baseline) and is not yet documented by the team. The older docs still describe a single Python backend; sections 7, 8 and 13 below follow the microservice layout.
 
@@ -595,7 +595,7 @@ Response shape (values are placeholders, not real output):
 
 ### MCP server and Strands client
 
-Working code now lives in the repository rather than in this document: the server in [`microservices/jev-tool/src/jev_tool/server.py`](../microservices/jev-tool/src/jev_tool/server.py) and a Strands `MCPClient` round trip in [`microservices/jev-tool/tests/test_mcp_server.py`](../microservices/jev-tool/tests/test_mcp_server.py). Facts confirmed from the installed packages while building it:
+Working code now lives in the repository rather than in this document: the server in [`microservices/jev-tool/src/jev_tool/server.py`](../../microservices/jev-tool/src/jev_tool/server.py) and a Strands `MCPClient` round trip in [`microservices/jev-tool/tests/test_mcp_server.py`](../../microservices/jev-tool/tests/test_mcp_server.py). Facts confirmed from the installed packages while building it:
 
 - In `mcp` 2.x, `FastMCP` was renamed: use `from mcp.server.mcpserver import MCPServer`. Code written for `mcp` 1.x will not import.
 - Strands: `from strands.tools.mcp import MCPClient`; wrap `stdio_client(StdioServerParameters(...))`; `list_tools_sync()` and `call_tool_sync(tool_use_id, name, arguments)` both work without an LLM. Typed results arrive under `structuredContent`.
@@ -830,7 +830,7 @@ Limits of this evidence: 27 samples written by the same author who wrote the key
 **How to use this document**
 
 - Treat §3–§5 and §9 as a snapshot of the official docs on 2026-10-10. Jev is in early access and its SDK had two breaking releases in the month before this was written. If more than a few days have passed, re-read the [docs index](https://docs.typesafe.ai/llms.txt), [Models](https://docs.typesafe.ai/models) and the [SDK changelog](https://docs.typesafe.ai/sdk/python/changelog.md) first.
-- Treat §6–§8 and §11–§13 as proposals. They are not approved. Check [DECISIONS.md](DECISIONS.md) for what the team actually chose; where it differs from this document, `DECISIONS.md` wins.
+- Treat §6–§8 and §11–§13 as proposals. They are not approved. Check [DECISIONS.md](../DECISIONS.md) for what the team actually chose; where it differs from this document, `DECISIONS.md` wins.
 - This document does not replace [AGENTS.md](AGENTS.md). Claim a task, stay in your lane, and follow the handoff rules there.
 
 **Assumptions you must respect**

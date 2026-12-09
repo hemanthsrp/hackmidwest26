@@ -22,7 +22,7 @@ Never use Jev for:
 - Anything containing account data, holdings, credentials or secrets.
 - The only defence against hostile or injected text.
 
-Planned uses per service, with priorities, are in [docs/jev-integration-research.md §6](../../docs/jev-integration-research.md). Check there before inventing a new use.
+Planned uses per service, with priorities, are in [docs/archive/jev-integration-research.md §6](../../docs/archive/jev-integration-research.md). Check there before inventing a new use.
 
 ## 2. Add it to your service
 
@@ -281,4 +281,4 @@ Coordinate with Jet before changing existing wording: other services cache and t
 | `src/jev_tool/evals.py`, `evals_explanation.py`, `evals_pairs.py`, `evals/` | Wording checks and saved reports |
 | `README.md` | Setup and human-oriented notes |
 | `../scraper-analysis/src/scraper_analysis/pipeline/jev_judge.py`, `grade.py` | Where judgments and grades are produced and stored at ingestion |
-| `../../docs/jev-integration-research.md` | Background, limits, planned uses, sources, live findings |
+| `../../docs/archive/jev-integration-research.md` | Background, limits, planned uses, sources, live findings |
