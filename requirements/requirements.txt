@@ -50,7 +50,7 @@ click==8.5.1
     # via uvicorn
 contourpy==1.4.0
     # via matplotlib
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   pdfminer-six
     #   pyjwt
