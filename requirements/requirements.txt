@@ -231,7 +231,7 @@ pytest==9.2.0
     #   yahoo-finance-mcp
 pytest-asyncio==1.5.0
     # via scraper-analysis
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   botocore
     #   matplotlib
