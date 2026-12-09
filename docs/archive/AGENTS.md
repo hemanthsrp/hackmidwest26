@@ -47,7 +47,7 @@ Jet (or a designated integration lead) coordinates the contract checkpoint and m
 - **Secrets/privacy:** don't commit `.env`, access tokens, financial account data, identifiable user records, or provider credentials. No private bank/employer information in this repo or third-party AI tools.
 - **Availability:** Jev has recorded real calls; Akamai inference and managed PostgreSQL have recorded preflight checks. Their use by the complete application, brokerage MCP, and remote deployment remain unverified. Use adapters, explicit feature flags and graceful fallbacks; don't silently replace a sponsor integration with a mock and claim it was implemented.
 - **Options analytics:** the imported volatility-surface service is for option-IV diagnostics. Keep its `sample` and `live` modes explicit; do not turn its skew or SVI outputs into a stock-price forecast or assessment label without a separate reviewed method.
-- **Jev:** before adding any Jev call, read [`microservices/jev-tool/AGENT_GUIDE.md`](../microservices/jev-tool/AGENT_GUIDE.md). All Jev calls go through the shared `jev_tool` package; do not call the TypeSafe API or SDK from another service.
+- **Jev:** before adding any Jev call, read [`microservices/jev-tool/AGENT_GUIDE.md`](../../microservices/jev-tool/AGENT_GUIDE.md). All Jev calls go through the shared `jev_tool` package; do not call the TypeSafe API or SDK from another service.
 - **Testing:** add tests for logic you introduce; report exact commands and outcomes. Update `README.md` with verified run commands once code exists. Failure and unsupported paths matter as much as the happy path.
 
 ## Definition of done for any task

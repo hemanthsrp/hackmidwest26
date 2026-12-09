@@ -1,10 +1,10 @@
 """Minimal quant/market signal adapter, closing the gap flagged against
-Jet's docs/api-contract-v0.md (every example response includes a signal,
+Jet's docs/archive/api-contract-v0.md (every example response includes a signal,
 e.g. "30-day price change"; scraper-analysis had no signal producer yet).
 
 Uses yfinance (free, no signup, already a dependency for the Phase-3
 commodities adapter) for a single realized, historical measure -- not a
-forward-looking claim, per docs/PROJECT_BRIEF.md."""
+forward-looking claim, per docs/archive/PROJECT_BRIEF.md."""
 
 from datetime import datetime, timezone
 

@@ -12,7 +12,7 @@ Images: `frontend`, `frontend-migrator`, `research-api`, `scraper-analysis`, `vo
 
 ## Turning on deploys
 
-The docs in [AKAMAI_FEASIBILITY.md](AKAMAI_FEASIBILITY.md) require approval of a compute target, its cost and region before anything is created. That guide's pattern is one `g6-standard-1` Linode with a Cloud Firewall running Docker Compose. Once a host exists:
+Any one Docker host works; the hackathon's hosting study ([archive/AKAMAI_FEASIBILITY.md](archive/AKAMAI_FEASIBILITY.md)) settled on one `g6-standard-1` Linode with a Cloud Firewall running Docker Compose. Creating it costs money, so it is your call. Once a host exists:
 
 **On the host** (once)
 

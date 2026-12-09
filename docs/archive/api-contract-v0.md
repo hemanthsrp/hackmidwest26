@@ -1,6 +1,6 @@
 # Proposed v0 research-assessment API contract
 
-> Repository-status update (2026-10-10): the standalone option-volatility endpoint is documented in [the volatility service README](../microservices/volatility-surface-builder/README.md). It does not alter or freeze the research-assessment contract below.
+> Repository-status update (2026-10-10): the standalone option-volatility endpoint is documented in [the volatility service README](../../microservices/volatility-surface-builder/README.md). It does not alter or freeze the research-assessment contract below.
 
 > **Status: A1 proposal for Gate 0 review, not an implemented or frozen endpoint.**
 >
@@ -98,7 +98,7 @@ Unknown request fields are rejected until the team explicitly chooses forward-co
 - `data_mode` is one of `live`, `cached`, or `sample` and is explicit at both response and record level.
 - `assessment.label` is one of `buy`, `hold`, `sell`, or `insufficient_data`. It is a categorical research heuristic, not a probability, personalized recommendation, or validated forecast.
 - `reason_codes` reference IDs in `evidence` and/or `signals`, **or** a documented system reason code when no corresponding record can exist. The initial proposed system code is `missing_attributable_evidence`; future system codes require a contract update. The final implementation must not produce undeclared codes or dangling record references.
-- `sample` mode carries no numeric score. The decision-maker modes (`live`, `sample_decision`) add `assessment.score`: an integer 0-100, a linear rescale of the combiner's internal net direction (50 neutral, 100 every usable leg fully bullish), with `score_sell_at_or_below` and `score_buy_at_or_above` giving the scores at which the label flips. It is `null` for `insufficient_data`. It is a position on a hand-set heuristic scale, not a probability, forecast or validated predictor; the UI must label it “Heuristic score.” The accepted Gate 0 meaning is recorded in [DECISIONS.md](DECISIONS.md).
+- `sample` mode carries no numeric score. The decision-maker modes (`live`, `sample_decision`) add `assessment.score`: an integer 0-100, a linear rescale of the combiner's internal net direction (50 neutral, 100 every usable leg fully bullish), with `score_sell_at_or_below` and `score_buy_at_or_above` giving the scores at which the label flips. It is `null` for `insufficient_data`. It is a position on a hand-set heuristic scale, not a probability, forecast or validated predictor; the UI must label it “Heuristic score.” The accepted Gate 0 meaning is recorded in [DECISIONS.md](../DECISIONS.md).
 - `warnings` is an array of structured warning objects using the same `code`, `message`, and `retryable` fields as errors, but a successful response may still include it.
 
 ## Error envelope
@@ -258,7 +258,7 @@ These are intentionally names and defaults only. They do not assert Akamai's fin
 
 ## Additions made by the decision maker (A3)
 
-> **Status: implemented on `jet/a3-decision-maker`, tested offline and run live for one symbol on 2026-10-10; not yet reviewed at Gate 0.** Everything above still stands. These are additive: a client written against the shapes above keeps working. Detail is in [`microservices/decision-maker/README.md`](../microservices/decision-maker/README.md).
+> **Status: implemented on `jet/a3-decision-maker`, tested offline and run live for one symbol on 2026-10-10; not yet reviewed at Gate 0.** Everything above still stands. These are additive: a client written against the shapes above keeps working. Detail is in [`microservices/decision-maker/README.md`](../../microservices/decision-maker/README.md).
 
 ### Request
 

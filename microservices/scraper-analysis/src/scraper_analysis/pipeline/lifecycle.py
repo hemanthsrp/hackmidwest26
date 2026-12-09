@@ -1,4 +1,4 @@
-"""Evidence and signal lifecycle stages (docs/EVIDENCE_LIFECYCLE_CONTRACT.md).
+"""Evidence and signal lifecycle stages (docs/archive/EVIDENCE_LIFECYCLE_CONTRACT.md).
 
     fresh --(stale_at passes)--> stale --(archived)--> archived
 

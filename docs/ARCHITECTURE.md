@@ -1,53 +1,71 @@
-# Proposed architecture and integration contracts
+# Architecture
 
-> **Status:** Core components exist locally, but this end-to-end diagram and the research-assessment contract remain proposals. Verify provider rights and integration behavior before treating a path as complete.
+How Folio is put together today. The API routes are in [API.md](API.md), the reasons behind the main choices in [DECISIONS.md](DECISIONS.md), and running it on a server in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Vertical slice
+## Services
 
-```text
-Next.js UI (Hemanth lane)
-   │ select symbol / preferences; display sources, chart, assessment
-   ▼
-Python HTTP API + Strands orchestration (Jet lane)
-   ├── source adapter → normalized article evidence (Cai lane)
-   ├── market/quant adapter → dated, unit-labeled signals (Cai lane)
-   ├── optional volatility chart → separate option-IV service (Hemanth lane)
-   ├── optional retrieval index → evidence by symbol/time (Allen lane)
-   └── decision adapter → JEV via MCP if verified (Jet lane)
-   ▼
-Akamai deployment / storage / logs / health checks (Allen lane)
+One Docker Compose stack. Only the frontend is reachable from outside (through Caddy on a hosted deploy); everything else talks inside the Compose network.
+
+| Service | Code | Port (internal) | Does |
+|---|---|---|---|
+| frontend | [`frontend/`](../frontend/README.md) | 3000 | Next.js app: pages, sign-in, and the `/api/*` routes the browser calls. Forwards signed-in requests to research-api with a short-lived signed service assertion |
+| research-api | [`microservices/research-api/`](../microservices/research-api/README.md) | 8000 | Assessments, feeds, trending, industries, chat, portfolio, Robinhood, notifications. Runs the decision maker in-process |
+| decision-maker | [`microservices/decision-maker/`](../microservices/decision-maker/README.md) | (library) | The rule that sets the label and score, and the explanation around it |
+| scraper-analysis | [`microservices/scraper-analysis/`](../microservices/scraper-analysis/README.md) | 8001 | Collects evidence and price signals from the sources, stores them, optional scheduler |
+| volatility | [`microservices/volatility-surface-builder/`](../microservices/volatility-surface-builder/README.md) | 8002 | Options-volatility math for live assessments |
+| database | pgvector/Postgres 17 | 5432 | Every service's tables; schema owners and order in [DEPLOYMENT.md](DEPLOYMENT.md#database-schema) |
+| https, backup | (hosted only) | 80, 443 | Caddy for HTTPS; nightly `pg_dump` |
+
+Also in the repo, not wired into the app: [`jev-tool`](../microservices/jev-tool/README.md) (the shared client every Jev call goes through), [`agentic-search`](../microservices/agentic-search/README.md) (Exa search) and [`yahoo-finance-mcp`](../microservices/yahoo-finance-mcp/README.md) (a market-data MCP server).
+
+```mermaid
+flowchart LR
+    B[Browser] --> F[frontend]
+    F -->|signed service assertion| R[research-api + decision-maker]
+    R -->|refresh before a live assessment| S[scraper-analysis]
+    R --> V[volatility]
+    R --> M[(Postgres)]
+    S --> M
+    S --> X[Sources: SEC EDGAR + Form 4, news, Senate eFD, House Clerk, Yahoo Finance]
+    R -.->|optional| L[Chat model: any OpenAI-compatible endpoint]
+    R -.->|optional| R2[Robinhood MCP, read only]
 ```
 
-The original `vol-surface-builder` is now imported under [`microservices/volatility-surface-builder`](../microservices/volatility-surface-builder/README.md). It runs independently and exposes a local `POST /v0/volatility-surfaces` endpoint for option-IV grids and statistics. Its sample mode is SPY-only and explicitly labeled. The Research API does not yet call it, and its Black–Scholes/SVI outputs are not validated buy/sell signals. Linking an option chart into the stock-detail view requires a reviewed frontend/backend contract.
+## The main flows
 
-## Contract-first rule
+**Viewing a page (feed, trending, industries, a stock card, chat context).** research-api's `decide_stored` runs the decision maker on the evidence already stored for that stock, with the options math and any stored Jev judgments, and caches the result for a few minutes. It never triggers ingestion, so a page view does not call any source, and a stock shows the same label on every page. Which stocks are covered is one list: [`coverage.json`](../microservices/research-api/src/research_api/coverage.json).
 
-The lane owners agree on concrete JSON schemas and API paths **before** building both sides. Below is a minimal *proposed* research-assessment contract, not a frozen endpoint. The reviewable A1 request/response, four required failure examples, and server-side Akamai inference boundary are in [api-contract-v0.md](api-contract-v0.md). The volatility service has a separate local API described in its README. Record final cross-service choices in `DECISIONS.md`.
+**A live assessment** (the stock page, signed in). research-api asks scraper-analysis to refresh that symbol (`SCRAPER_API_URL`), then runs the same decision maker plus a model-written explanation. Limited to 10 a minute per user.
 
-- Request: `symbol` (normalized uppercase ticker) and optional non-sensitive demo preferences. Validate allowed symbols and inputs.
-- Evidence item: stable `id`, `symbol`, `title`/summary, `source_name`, `source_url` if permitted, `published_at` if known, `observed_at`, `retrieved_at`, and `data_mode` (`live`, `cached`, `sample`); do not fabricate timestamps.
-- Quant signal: `symbol`, `name`, `value`, `unit`, `window`, `as_of`, `source`, and `data_mode`. Separate historical realized measures from forward-looking claims.
-- Assessment: `symbol`, `label` (`buy`/`hold`/`sell` or an explicit `insufficient_data`), `horizon`, `reason_codes` or evidence IDs, explanation, `generated_at`, `data_mode`, and an uncertainty statement. A numeric score is optional and must have a documented meaning.
-- API response: includes evidence, signals, assessment, warnings/errors, and freshness metadata. When data is missing, preserve `insufficient_data` rather than manufacturing a recommendation.
-- Errors: predictable shape/status for invalid symbol, unavailable provider, stale data and incomplete decision flow. UI must surface failures without showing old data as current.
+**Ingest.** scraper-analysis normalizes and de-duplicates records from the sources, keeps only new ones and stores them in `evidence` and `signals`. It runs on demand (`POST /ingest/run`, `scripts/ingest-local-live.sh`) or on a schedule when `ENABLE_SCHEDULER=true`.
 
-**Contract checkpoint:** Jet/Cai/Hemanth/Allen review sample payloads, units, timestamp semantics, and failure cases. Freeze a small v0 schema before parallel UI/data/infrastructure implementations; changes require an explicit handoff in `TASKS.md` and `DECISIONS.md`.
+**Chat.** The frontend streams `/v1/chat/stream`. research-api picks the stocks the question is about, attaches their stored assessments and evidence, and calls the configured chat model (`OPENAI_BASE_URL`, `CHAT_MODEL`; locally, Ollama). Without a model configured, chat reports that inference is unavailable.
 
-### Proposed inference boundary (A1; not implemented)
+**Robinhood** (off unless `ROBINHOOD_MCP_ENABLED`; always off on a hosted deploy). OAuth with PKCE through Robinhood's own consent screen, then read-only MCP tools for accounts and positions. The token is encrypted per user. Disconnecting deletes the token and the cached portfolio.
 
-The backend's text-generation client is proposed to use a project-owned `InferenceAdapter` with an `AkamaiOpenAICompatibleAdapter` behind it. Provider credentials and requests stay server-side. A `DeterministicFixtureAdapter` may be explicitly selected for offline/demo testing and labels output as `sample`; it must not silently replace a failed provider call. This is distinct from the existing shared `microservices/jev-tool`, which remains the project-owned TypeSafe SDK/MCP wrapper for narrow Jev judgments. See [api-contract-v0.md](api-contract-v0.md#project-owned-akamai-openai-compatible-inference-adapter) for the full boundary and unverified configuration names.
+## How the label and score are decided
+
+The label and the 0–100 score come from a fixed rule (`combiner-v1` in [`decision_maker/combiner.py`](../microservices/decision-maker/src/decision_maker/combiner.py)), never from a model.
+
+- Four evidence legs each get a direction: news 0.40, insider trades (Form 4) 0.30, price 0.20, congressional trades 0.10.
+- At least two legs must be usable, otherwise the result is `insufficient_data` with no score.
+- `buy` or `sell` needs the weighted net direction past 0.25 (0.40 when options price high volatility, steep downside skew or an inverted term structure, or the news reports a scheduled event) **and** at least one non-price leg pointing the same way. Otherwise it is `hold`.
+- Score = 50 + 50 × net direction. 50 is neutral, not "50% likely".
+- People see these as *Evidence leans positive*, *Evidence leans negative* and *Mixed evidence*.
+
+Models only write text around the result: the explanation, chat answers, and (when enabled) ingest tagging and Jev's article judgments and explanation review. The weights and thresholds are hand-set, not fitted to data, and nothing here has been evaluated as a predictor.
 
 ## Data and safety boundaries
 
-- All outside services sit behind adapters; source retrieval/market retrieval, Strands, MCP/JEV, and storage can be exercised with deterministic fixtures offline.
-- Attribute news; store only allowed excerpts/metadata. A vector DB is optional for the MVP if a small evidence set can be retrieved directly. Never treat a semantic match as proof of a claim.
-- Keep audit-friendly IDs and timestamps from ingest through assessment. Logs must avoid tokens, raw financial account data and unnecessary personal information.
-- Put secrets in local environment/secret manager, never code or Markdown. Use a safe example config with names only. Never commit credentials from Akamai kickoff.
-- No trade placement or account mutation. Brokerage access is a separate, explicitly approved extension, not required for the first demo.
+- Secrets live in `.env` files that are never committed; `.env.example` lists the names.
+- Live research (10 a minute), chat (20) and other research-api calls (120) are limited per user, sign-in and account emails per address, and public sample research by one global limit.
+- Folio cannot place, change or cancel trades: Robinhood order and account-changing tools are blocked in code.
+- Logs rotate at three 10 MB files per service and are not shipped anywhere.
+- Account holders can export or delete their data in Settings.
 
-## Test seams and deployment evidence
+## Known gaps
 
-- Unit: adapter normalization/deduplication; missing/stale records; numeric bounds/units; deterministic assessment fallback.
-- Integration: route → Strands/tool calls → fixtures → response schema, plus frontend error/loading/sample labels.
-- Deployment: documented Akamai service topology, health endpoint, logs without secrets, environment names, URL and an actual remote smoke test. If unavailable, mark deployment as blocked and use local fallback.
-- Future evaluation: preserve historical snapshots and time-split labels before any predictive accuracy claim; compare against a simple baseline rather than cherry-picking examples.
+- The news leg counts only Jev-judged stories (or, with `DECISION_NLP_MODEL`, a local sentiment reader). With Jev off, many stocks rest on insider, price and congressional evidence alone.
+- Coverage is the 10 stocks in `coverage.json`.
+- The ingest scheduler is off by default; with it off, evidence goes stale unless ingested by hand.
+- `agentic-search` and `yahoo-finance-mcp` are built but unused.

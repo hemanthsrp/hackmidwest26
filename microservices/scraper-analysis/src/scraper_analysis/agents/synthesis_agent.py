@@ -4,7 +4,7 @@ briefing.
 
 What it is NOT: a recommendation engine. It never outputs buy/hold/sell, a
 score, or a price target -- the assessment is the decision lane's job and
-docs/PROJECT_BRIEF.md forbids unvalidated predictive claims. It summarises
+docs/archive/PROJECT_BRIEF.md forbids unvalidated predictive claims. It summarises
 what the evidence says, where sources conflict, and what is missing.
 
 Guards, enforced in code rather than trusted to the prompt:
