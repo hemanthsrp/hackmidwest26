@@ -235,7 +235,7 @@ def test_an_agent_answer_is_returned_with_its_citations() -> None:
 
     assert_contract(response)
     assert response.assessment.answer == "The inquiry is not in the evidence."
-    assert response.assessment.explanation.startswith("Assessment: buy.")
+    assert response.assessment.explanation.startswith("Assessment: evidence leans positive.")
     assert response.assessment.explanation.endswith("Three news stories report positive developments.")
     assert response.meta["explanation_engine"] == {"name": "strands_agent", "status": "used", "model": "hackathon-chat", "mode": "tools", "error": None}
     assert response.meta["jev_review"]["engine"] == "jev"

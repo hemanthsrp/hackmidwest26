@@ -1,4 +1,14 @@
 export type Stance = "buy" | "hold" | "sell" | "insufficient_data";
+// The words people see for a stance: describes where the evidence leans, never an instruction to trade.
+export function stanceText(stance: string) {
+  return (
+    {
+      buy: "Evidence leans positive",
+      sell: "Evidence leans negative",
+      hold: "Mixed evidence",
+    }[stance] ?? stance.replaceAll("_", " ")
+  );
+}
 export type Stock = {
   symbol: string;
   name: string;

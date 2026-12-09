@@ -165,15 +165,15 @@ def lead_sentence(decision: Decision) -> str:
         return f"No assessment was generated: {reason}".strip()
     if "no_evidence_leg_agrees" in decision.held_because:
         text = (
-            "Assessment: hold. The price move leans one way, but no kind of attributable evidence "
+            "Assessment: mixed evidence. The price move leans one way, but no kind of attributable evidence "
             "(news, insider trades or congressional trades) points clearly the same way, and a price "
             "move alone is not treated as enough."
         )
     elif decision.label == "hold":
-        text = "Assessment: hold. The usable evidence legs are mixed or do not lean far enough either way."
+        text = "Assessment: mixed evidence. The usable evidence legs are mixed or do not lean far enough either way."
     else:
         lean = "positive" if decision.label == "buy" else "negative"
-        text = f"Assessment: {decision.label}. The usable evidence legs lean {lean} past the rule's threshold."
+        text = f"Assessment: evidence leans {lean}. The usable evidence legs lean {lean} past the rule's threshold."
     if decision.threshold_raised_by:
         reasons = "; ".join(RAISED_BY_TEXT.get(r, r) for r in decision.threshold_raised_by)
         text += f" More agreement than usual was required because {reasons}."
