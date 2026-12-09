@@ -89,6 +89,12 @@ export async function GET(r: Request) {
   const session = await auth();
   if (!session?.user?.id)
     return failure("Sign in to access live research.", 401);
+  if (!(await rateLimit(`research:${session.user.id}`, 10, 60)))
+    return failure(
+      "Please wait a minute before requesting more live research.",
+      429,
+      "rate_limited",
+    );
   const horizon = url.searchParams.get("horizon");
   const riskProfile = url.searchParams.get("risk_profile");
   if (horizon && !["7d", "30d", "90d"].includes(horizon))

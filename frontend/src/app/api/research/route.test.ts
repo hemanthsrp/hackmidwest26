@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));
 vi.mock("@/auth", () => ({ auth }));
+vi.mock("@/lib/server", async (original) => ({
+  ...(await original<typeof import("@/lib/server")>()),
+  rateLimit: vi.fn().mockResolvedValue(true),
+}));
 
 import { GET } from "./route";
 

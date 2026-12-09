@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { sameOrigin } from "@/lib/security";
-import { failure, service } from "@/lib/server";
+import { failure, rateLimit, service } from "@/lib/server";
 const allowed =
   /^(portfolio(\/refresh)?|home-feed|trending|industries(\/[a-z]+)?|stocks\/[A-Z]{1,5}(\/history)?|broker-connections(\/robinhood(\/(start|callback))?|\/[a-f0-9-]+)?|chat-memories|notifications(\/[a-f0-9-]+\/read)?|notification-preferences)$/;
 async function proxy(
@@ -13,6 +13,8 @@ async function proxy(
     return failure("Invalid origin.", 403);
   const s = await auth();
   if (!s?.user?.id) return failure("Sign in required.", 401);
+  if (!(await rateLimit(`service:${s.user.id}`, 120, 60)))
+    return failure("Too many requests. Please wait a minute.", 429);
   try {
     const body = r.method === "GET" ? undefined : await r.text();
     const result = await service(s.user.id, path + new URL(r.url).search, {
