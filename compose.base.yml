@@ -4,8 +4,17 @@
 # adds only its own differences (build or published image, database password,
 # ports, restart policy, secrets). Not run on its own.
 
+# Every service's logs rotate: at most 3 files of 10 MB, oldest deleted first.
+# The privacy page states this retention; change both together.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   database:
+    logging: *logging
     image: pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
     environment:
       POSTGRES_USER: folio
@@ -16,12 +25,14 @@ services:
       retries: 10
 
   frontend-migrations:
+    logging: *logging
     depends_on:
       database:
         condition: service_healthy
     restart: "no"
 
   scraper-schema:
+    logging: *logging
     environment:
       # The stack's own Postgres has no TLS certificate and is reachable only
       # inside the Compose network; the scraper refuses it without this.
@@ -36,6 +47,7 @@ services:
 
   # Internal-only API; port 8001 is never published.
   scraper-analysis:
+    logging: *logging
     environment:
       ALLOW_INSECURE_LOCAL_DATABASE: "true"
       ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-false}
@@ -58,6 +70,7 @@ services:
 
   # Internal-only options-volatility math for live assessments; no published port.
   volatility:
+    logging: *logging
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2)"]
       interval: 10s
@@ -65,6 +78,7 @@ services:
       retries: 6
 
   research-api:
+    logging: *logging
     environment:
       # Same reason as the scraper: the evidence store refuses a TLS-less host otherwise.
       ALLOW_INSECURE_LOCAL_DATABASE: "true"
@@ -93,12 +107,14 @@ services:
         condition: service_healthy
 
   frontend:
+    logging: *logging
     environment:
       AUTH_TRUST_HOST: "true"
       SERVICE_ASSERTION_SECRET: ${SERVICE_ASSERTION_SECRET}
       RESEARCH_API_URL: http://research-api:8000
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       PUBLIC_LIVE_RESEARCH: ${PUBLIC_LIVE_RESEARCH:-true}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     # Bound to the host's loopback only; a hosted deploy puts an HTTPS proxy in front.
     ports:
       - "127.0.0.1:${HOST_PORT:-3100}:3000"

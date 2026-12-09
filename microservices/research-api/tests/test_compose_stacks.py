@@ -41,3 +41,15 @@ def test_every_service_on_the_stack_database_opts_in(relative: str) -> None:
         and 'ALLOW_INSECURE_LOCAL_DATABASE: "true"' not in body
     ]
     assert missing == [], f"{relative}: set ALLOW_INSECURE_LOCAL_DATABASE for {missing}"
+
+
+@pytest.mark.parametrize("relative", ["compose.frontend.yml", "compose.deploy.yml"])
+def test_every_service_rotates_its_logs(relative: str) -> None:
+    # The privacy page publishes this retention (3 files of 10 MB per service).
+    unrotated = [name for name, body in services(relative).items() if "logging: *logging" not in body]
+    assert unrotated == [], f"{relative}: add 'logging: *logging' to {unrotated} in compose.base.yml"
+
+
+def test_the_hosted_stack_keeps_robinhood_off() -> None:
+    # Off until Robinhood approves the hosted platform; the host's .env must not turn it on.
+    assert 'ROBINHOOD_MCP_ENABLED: "false"' in _blocks("compose.deploy.yml")["research-api"]
