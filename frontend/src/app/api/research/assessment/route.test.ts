@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
+const { rateLimit } = vi.hoisted(() => ({ rateLimit: vi.fn() }));
+vi.mock("@/lib/server", async (original) => ({
+  ...(await original<typeof import("@/lib/server")>()),
+  rateLimit,
+}));
 import { auth } from "@/auth";
 import { POST } from "./route";
 
@@ -11,13 +16,24 @@ function request(body: unknown, origin = "http://localhost:3000") {
 }
 
 describe("v0 research same-origin bridge", () => {
-  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+    rateLimit.mockReset().mockResolvedValue(true);
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it("rejects foreign origin and unapproved modes without calling the service", async () => {
     expect((await POST(request(payload, "https://other.invalid"))).status).toBe(403);
     expect((await POST(request({ ...payload, mode: "failure" }))).status).toBe(400);
     expect((await POST(request({ ...payload, symbol: "AAPL/../" }))).status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("limits live research per user and does not call the service past the limit", async () => {
+    vi.mocked(auth as unknown as () => Promise<{ user: { id: string } }>).mockResolvedValue({ user: { id: "user-1" } });
+    rateLimit.mockResolvedValue(false);
+    expect((await POST(request({ ...payload, mode: "live" }))).status).toBe(429);
+    expect(rateLimit).toHaveBeenCalledWith("research:user-1", 10, 60);
     expect(fetch).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { failure } from "@/lib/server";
+import { failure, rateLimit } from "@/lib/server";
 import { sameOrigin } from "@/lib/security";
 
 const SYMBOL = /^[A-Z]{1,5}$/;
@@ -28,8 +28,12 @@ export async function POST(request: Request) {
   const p = preferences as Record<string, unknown>;
   if (!HORIZONS.includes(p.horizon as string) || !RISKS.includes(p.risk_profile as string))
     return failure("Invalid research preferences.", 400);
-  if (body.mode === "live" && !(await auth())?.user?.id)
-    return failure("Sign in to access live research.", 401);
+  if (body.mode === "live") {
+    const userId = (await auth())?.user?.id;
+    if (!userId) return failure("Sign in to access live research.", 401);
+    if (!(await rateLimit(`research:${userId}`, 10, 60)))
+      return failure("Please wait a minute before requesting more live research.", 429, "rate_limited");
+  }
 
   try {
     const response = await fetch(
