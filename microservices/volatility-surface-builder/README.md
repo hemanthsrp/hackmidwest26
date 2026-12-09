@@ -41,7 +41,7 @@ Sample mode accepts only `SPY`. Live mode accepts ticker-shaped symbols; a provi
 
 ## Provenance and limits
 
-The source checkout was `/Users/hemanthsrp/Downloads/vol-surface-builder-main` at commit `4612f97` when imported on 2026-10-10. The Black–Scholes, feed, interpolation, SVI, visualization, original tests, notebook, and Markdown methodology were carried over. Its old `setup.py` and `requirements.txt` are replaced by this service's `pyproject.toml`. Large generated charts and CSV output remain reproducible through the CLI.
+The source was a local checkout of `vol-surface-builder` at commit `4612f97` when imported on 2026-10-10. The Black–Scholes, feed, interpolation, SVI, visualization, original tests, notebook, and Markdown methodology were carried over. Its old `setup.py` and `requirements.txt` are replaced by this service's `pyproject.toml`. Large generated charts and CSV output remain reproducible through the CLI.
 
 The synthetic generator is a reduced-form, SVI-inspired illustration. Neither it nor the interpolated grid establishes an arbitrage-free surface, a current market forecast, or a validated assessment signal. The source README referred to an MIT license, but no license file was present in the provided checkout; confirm provenance before redistributing this service separately.
 
