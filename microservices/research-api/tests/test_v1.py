@@ -343,3 +343,20 @@ def test_chat_about_an_industry_uses_that_industrys_stocks():
     # A named ticker still wins, and an unrelated question still falls back to holdings.
     assert v1.chat_symbols('Is NVDA a technology play?', []) == ['NVDA']
     assert v1.chat_symbols('Give me a portfolio overview', [{'symbol': 'AAPL'}]) == ['AAPL']
+
+
+@pytest.mark.parametrize('status,still_connected',[(400,False),(401,False),(503,True)])
+def test_a_refresh_robinhood_rejects_ends_the_connection_but_an_outage_does_not(monkeypatch,status,still_connected):
+    # 400/401 from the token endpoint (e.g. access revoked in Robinhood): the grant is dead.
+    # A server error or outage may pass, so the connection and holdings are kept.
+    import httpx
+    monkeypatch.setenv('BROKER_ENCRYPTION_KEY',base64.b64encode(b'a'*32).decode())
+    broker._mark_connected('alice',{'access_token':'t','refresh_token':'r','expires_at':0,'client_id':'c'})
+    storage.write('alice','portfolio','current',{'positions':[{'symbol':'NVDA','shares':2,'price':100}],'value':200})
+    monkeypatch.setattr(broker.httpx,'post',lambda *a,**k: httpx.Response(status,json={'error':'invalid_grant'},request=httpx.Request('POST',broker.TOKEN_URL)))
+
+    with pytest.raises(broker.BrokerUnavailable): broker._access_token('alice')
+
+    assert (broker.connection_state('alice')=='connected')==still_connected
+    positions=TestClient(app).get('/v1/portfolio',headers=headers()).json()['data']['positions']
+    assert bool(positions)==still_connected

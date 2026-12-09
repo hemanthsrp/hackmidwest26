@@ -225,6 +225,12 @@ def _access_token(user_id: str) -> tuple[dict, str]:
                 'expires_at': int(time.time()) + int(data.get('expires_in', 3600)),
             }
             storage.write(user_id, 'broker_grants', 'robinhood', {'grant': encrypt_grant(grant, user_id)})
+        except httpx.HTTPStatusError as error:
+            # 400/401 means Robinhood refused the grant (revoked or expired): end the
+            # connection like an expired grant. Other statuses may pass, so keep it.
+            if error.response.status_code in (400, 401):
+                _mark_disconnected(user_id)
+            raise BrokerUnavailable('Robinhood authorization could not be refreshed. Reconnect your account.') from None
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
             raise BrokerUnavailable('Robinhood authorization could not be refreshed. Reconnect your account.') from None
     return grant, grant['access_token']
