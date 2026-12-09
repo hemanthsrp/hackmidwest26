@@ -10,7 +10,7 @@ Choices that shape how Folio works, with the reason for each. Add an entry when 
 | 2026-11-17 | Live assessments refresh the symbol through scraper-analysis first; the volatility service supplies the options math | Assessments were reading stale evidence and skipping the options input | PR #56, #58 |
 | 2026-11-18 | One assessment engine (`decide_stored`) for feeds, lists, chat and the stock page | Pages used a separate averaging rule, so one stock could show different labels | PR #60 |
 | 2026-11-18 | Covered stocks are defined once, in `coverage.json` | The list was copied in five places and drifted | PR #61 |
-| 2026-11-18 | Python 3.12 everywhere, dependencies locked in `requirements/python.lock`, `pip-audit` and Dependabot in CI, base images pinned by digest | Two builds of one commit could differ | PR #62, #68 |
+| 2026-11-18 | Python 3.12 everywhere, dependencies locked in `requirements/requirements.txt` (named `python.lock` until #92), `pip-audit` and Dependabot in CI, base images pinned by digest | Two builds of one commit could differ | PR #62, #68 |
 | 2026-11-18 | One `compose.base.yml` shared by the local and hosted stacks; three schema owners in a fixed order, tested on a fresh database in CI | The stacks had drifted apart, which caused two production-only bugs | PR #77, #78 |
 | 2026-12-09 | People see *Evidence leans positive / negative* and *Mixed evidence*, not Buy / Sell / Hold; internal values unchanged | Describe the evidence, never instruct a trade | PR #83 |
 | 2026-12-09 | Per-user limits: live research 10 a minute, other research-api calls 120 a minute | One account could make unlimited expensive calls | PR #84 |

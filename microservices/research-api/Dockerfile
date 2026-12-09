@@ -1,7 +1,7 @@
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 WORKDIR /app
 # Exact third-party versions, the same ones CI tests (scripts/lock-python.sh).
-COPY requirements/python.lock /app/python.lock
+COPY requirements/requirements.txt /app/python.lock
 COPY microservices/research-api/pyproject.toml /app/research-api/pyproject.toml
 COPY microservices/research-api/src /app/research-api/src
 COPY microservices/decision-maker/pyproject.toml /app/decision-maker/pyproject.toml

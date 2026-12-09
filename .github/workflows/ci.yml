@@ -49,18 +49,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: requirements/python.lock matches the pyproject.toml files
+      - name: requirements/requirements.txt matches the pyproject.toml files
         run: |
           ./scripts/lock-python.sh
-          git diff --exit-code requirements/python.lock || {
-            echo "::error::requirements/python.lock is out of date; run scripts/lock-python.sh and commit it"; exit 1; }
+          git diff --exit-code requirements/requirements.txt || {
+            echo "::error::requirements/requirements.txt is out of date; run scripts/lock-python.sh and commit it"; exit 1; }
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: No known vulnerabilities in locked packages
         run: |
           python -m pip install pip-audit==2.9.0
-          pip-audit -r requirements/python.lock --no-deps --disable-pip --progress-spinner off
+          pip-audit -r requirements/requirements.txt --no-deps --disable-pip --progress-spinner off
 
   python:
     # One job per service, so a failure in one suite never hides the others.
@@ -86,9 +86,9 @@ jobs:
       - name: Install service packages and test dependencies
         # The services import each other (research-api -> decision-maker,
         # scraper-analysis -> jev-tool), so every job installs the full set,
-        # at the exact versions in requirements/python.lock.
+        # at the exact versions in requirements/requirements.txt.
         run: >-
-          python -m pip install -c requirements/python.lock
+          python -m pip install -c requirements/requirements.txt
           -e 'microservices/research-api[dev]'
           -e 'microservices/decision-maker[pg,agent,dev]'
           -e 'microservices/jev-tool[dev]'
@@ -160,7 +160,7 @@ jobs:
         working-directory: frontend
       - name: Install the Python schema owners
         run: >-
-          python -m pip install -c requirements/python.lock
+          python -m pip install -c requirements/requirements.txt
           ./microservices/agentic-search ./microservices/jev-tool ./microservices/scraper-analysis
           './microservices/decision-maker[pg]' ./microservices/research-api
       - name: Apply every schema owner in deploy order, twice

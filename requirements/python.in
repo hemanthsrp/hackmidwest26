@@ -1,6 +1,6 @@
 # Every Python service with the extras CI tests and the Docker images install.
 # decision-maker[nlp] (PyTorch) is opt-in and deliberately not locked here.
-# Regenerate requirements/python.lock with scripts/lock-python.sh after editing
+# Regenerate requirements/requirements.txt with scripts/lock-python.sh after editing
 # any pyproject.toml dependency.
 ./microservices/agentic-search[dev]
 ./microservices/decision-maker[pg,agent,dev]
