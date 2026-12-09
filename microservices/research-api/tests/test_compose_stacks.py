@@ -26,7 +26,11 @@ def _blocks(relative: str) -> dict[str, str]:
 def services(relative: str) -> dict[str, str]:
     """Each service's settings: the stack file's own plus what it extends from compose.base.yml."""
     base = _blocks("compose.base.yml")
-    return {name: base.get(name, "") + body for name, body in _blocks(relative).items()}
+    found = {}
+    for name, body in _blocks(relative).items():
+        extended = re.search(r"extends: \{ file: compose\.base\.yml, service: ([a-z0-9-]+) \}", body)
+        found[name] = (base.get(extended.group(1), "") if extended else "") + body
+    return found
 
 
 @pytest.mark.parametrize("relative", ["compose.frontend.yml", "compose.deploy.yml"])
@@ -46,8 +50,9 @@ def test_every_service_on_the_stack_database_opts_in(relative: str) -> None:
 @pytest.mark.parametrize("relative", ["compose.frontend.yml", "compose.deploy.yml"])
 def test_every_service_rotates_its_logs(relative: str) -> None:
     # The privacy page publishes this retention (3 files of 10 MB per service).
-    unrotated = [name for name, body in services(relative).items() if "logging: *logging" not in body]
-    assert unrotated == [], f"{relative}: add 'logging: *logging' to {unrotated} in compose.base.yml"
+    rotated = re.compile(r'logging: \*logging|max-size: 10m, max-file: "3"')
+    unrotated = [name for name, body in services(relative).items() if not rotated.search(body)]
+    assert unrotated == [], f"{relative}: give {unrotated} the 3 x 10 MB log rotation"
 
 
 def test_the_hosted_stack_keeps_robinhood_off() -> None:

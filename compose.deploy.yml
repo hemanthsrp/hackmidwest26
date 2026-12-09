@@ -73,5 +73,65 @@ services:
       DIGEST_JOB_SECRET: ${DIGEST_JOB_SECRET:-}
     restart: unless-stopped
 
+  # HTTPS in front of the frontend. Caddy gets and renews a Let's Encrypt
+  # certificate for DOMAIN on its own; DOMAIN's DNS must point at this host and
+  # ports 80 and 443 must be open. Nothing else is published.
+  https:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:?Set DOMAIN in .env}", "--to", "frontend:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Nightly database backup at 03:00 UTC into ./backups next to this file: one
+  # pg_dump custom-format file per night, kept BACKUP_KEEP_DAYS days (default 14).
+  # Same image as the database, so pg_dump always matches the server version.
+  # Restore: docs/DEPLOYMENT.md, "Backups and restore". Copy ./backups off the
+  # host as well; a backup on the same disk does not survive losing the host.
+  backup:
+    extends: { file: compose.base.yml, service: database }
+    environment:
+      PGHOST: database
+      PGUSER: folio
+      PGDATABASE: folio
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -u
+        while true; do
+          sleep $$(( $$(date -u -d 'tomorrow 03:00' +%s) - $$(date -u +%s) ))
+          file=/backups/folio-$$(date -u +%Y%m%dT%H%M%SZ).dump
+          # Written under a fixed temporary name, renamed only when complete.
+          if pg_dump --format=custom --file=/backups/in-progress.partial && mv /backups/in-progress.partial "$$file"; then
+            echo "backup written: $$file"
+            find /backups -name 'folio-*.dump' -mtime +"$$BACKUP_KEEP_DAYS" -delete
+          else
+            echo "backup FAILED" >&2
+          fi
+        done
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "database", "-U", "folio"]
+      interval: 60s
+      retries: 3
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   folio-data:
+  caddy-data:
+  caddy-config:
