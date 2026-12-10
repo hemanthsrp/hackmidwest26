@@ -25,10 +25,11 @@ Any one Docker host works; the hackathon's hosting study ([archive/AKAMAI_FEASIB
    SERVICE_ASSERTION_SECRET=...    # 32+ random bytes, different from AUTH_SECRET
    AUTH_URL=https://your.domain    # the public HTTPS address
    DOMAIN=your.domain              # the same host name, for the HTTPS certificate
+   SEC_EDGAR_USER_AGENT="Folio you@your.domain"  # operator name and a real contact email; SEC asks for it
    HOST_PORT=3100                  # loopback port for the deploy's health check
    ```
 
-   Optional: `BACKUP_KEEP_DAYS` (default 14), `SUPPORT_EMAIL`, `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL`, `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (with `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`; it also needs a real `SEC_EDGAR_USER_AGENT` contact in `scraper-analysis.env`). Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
+   Optional: `BACKUP_KEEP_DAYS` (default 14), `SUPPORT_EMAIL`, `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL`, `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (on by default here, so stocks stay fresh; set `false` only to stop all automatic ingest), `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`. Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
 3. Point the domain's DNS (an `A` record, plus `AAAA` for IPv6) at the host, and allow only ports 22, 80 and 443 in the host's firewall (on Linode, a Cloud Firewall). The stack's `https` service (Caddy) gets and renews the Let's Encrypt certificate for `DOMAIN` by itself and forwards to the frontend; Postgres and the internal APIs are reachable only inside the Compose network.
 
 **On GitHub** (Settings)

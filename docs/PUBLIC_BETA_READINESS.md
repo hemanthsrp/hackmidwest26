@@ -19,9 +19,9 @@ These need your decisions, accounts or spending:
 1. **Host and domain.** Create the server and DNS record, set the production secrets, and switch on deploys (DEPLOYMENT.md). Then repeat the smoke check below against the HTTPS address, restore one real backup on the host, and set `PUBLIC_URL` so uptime alerts run.
 2. **Sign-ups.** Decide whether they are open. If yes, configure a verified email sender and test verification, password recovery, OAuth callbacks, session revocation, export, deletion and unsubscribe end to end. Registration defaults to closed.
 3. **Legal review and contact.** Have the privacy and terms pages reviewed for the launch jurisdiction and hosting, and set `SUPPORT_EMAIL`.
-4. **Sources and license.** [COMPLIANCE.md](COMPLIANCE.md) lists each live source's terms. Yahoo prices and Seeking Alpha news are not OK for a public site, and the repository is still public. Settle those, and set a real `SEC_EDGAR_USER_AGENT`, before turning on the scheduled ingest on the host.
+4. **Sources and license.** [COMPLIANCE.md](COMPLIANCE.md) lists each live source's terms. Yahoo prices and Seeking Alpha news are not OK for a public site, and the repository is still public. Settle those before the first deploy: the hosted stack now ingests on a schedule from the first start (`ENABLE_SCHEDULER` defaults to true there) and refuses to start without a real `SEC_EDGAR_USER_AGENT` in the host's `.env`.
 5. **Robinhood.** Keep it off on the hosted site until Robinhood approves the platform, and complete a security and privacy review before accepting account data.
-6. **Inference.** Chat runs on a local Ollama model; choose and configure a production chat provider, or launch without chat. Assessments remain current-evidence heuristics with no demonstrated predictive validity.
+6. **Inference.** Chat runs on a local Ollama model. For a host, either set all four of `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `CHAT_MODEL` and `EMBEDDING_MODEL` (an OpenAI-compatible provider; embeddings must be 1024-dimensional), or set none and launch without chat: the explanation then falls back to a labeled template. Assessments remain current-evidence heuristics with no demonstrated predictive validity.
 
 ## Local release-candidate check
 

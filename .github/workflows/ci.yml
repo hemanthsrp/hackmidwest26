@@ -222,4 +222,22 @@ jobs:
           AUTH_SECRET: placeholder
           AUTH_URL: https://example.invalid
           DOMAIN: example.invalid
+          SEC_EDGAR_USER_AGENT: folio-ci ci@example.invalid
         run: docker compose -f compose.deploy.yml config --quiet
+      - name: The hosted stack ingests on a schedule and needs a declared SEC contact
+        env:
+          IMAGE_TAG: ci
+          POSTGRES_PASSWORD: placeholder
+          SERVICE_ASSERTION_SECRET: placeholder
+          AUTH_SECRET: placeholder
+          AUTH_URL: https://example.invalid
+          DOMAIN: example.invalid
+          SEC_EDGAR_USER_AGENT: folio-ci ci@example.invalid
+        run: |
+          # Without a scheduler, data goes stale a day after deploy (DECISION_STALE_AFTER_SECONDS).
+          rendered=$(docker compose --env-file /dev/null -f compose.deploy.yml config)
+          echo "$rendered" | grep -q 'ENABLE_SCHEDULER: "true"' || { echo "::error::ENABLE_SCHEDULER must default to true in compose.deploy.yml"; exit 1; }
+          echo "$rendered" | grep -q 'SEC_EDGAR_USER_AGENT: folio-ci ci@example.invalid' || { echo "::error::scraper-analysis must receive SEC_EDGAR_USER_AGENT"; exit 1; }
+          if env -u SEC_EDGAR_USER_AGENT docker compose --env-file /dev/null -f compose.deploy.yml config --quiet 2>/dev/null; then
+            echo "::error::compose.deploy.yml must refuse to render without SEC_EDGAR_USER_AGENT"; exit 1
+          fi
