@@ -23,6 +23,11 @@ updates:
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # jev-tool pins typesafe-sdk to an exact version, so a bump here cannot install
+      # (it broke a grouped PR). Move it by hand: change the pin in
+      # microservices/jev-tool/pyproject.toml, re-lock, test, then remove this entry.
+      - dependency-name: typesafe-sdk
 
   - package-ecosystem: docker
     directories:
