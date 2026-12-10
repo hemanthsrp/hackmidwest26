@@ -27,8 +27,7 @@ from typing import ClassVar
 
 import httpx
 
-from ..config import get_settings
-from .base import RawRecord, SourceAdapter, SourceUnavailableError
+from .base import RawRecord, SourceAdapter, SourceUnavailableError, declared_user_agent
 
 BASE_URL = "https://efdsearch.senate.gov"
 HOME_URL = f"{BASE_URL}/search/home/"
@@ -55,8 +54,7 @@ class SenateEfdAdapter(SourceAdapter):
     fixture_file: ClassVar[str] = "congressional_sample.json"
 
     def fetch_live(self, symbol: str) -> list[RawRecord]:
-        settings = get_settings()
-        headers = {"User-Agent": settings.sec_edgar_user_agent}
+        headers = {"User-Agent": declared_user_agent()}
         try:
             with httpx.Client(headers=headers, timeout=15.0, follow_redirects=True) as client:
                 return self._fetch_with_session(client, symbol)

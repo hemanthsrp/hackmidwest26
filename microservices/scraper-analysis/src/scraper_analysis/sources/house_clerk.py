@@ -41,8 +41,7 @@ from xml.etree import ElementTree
 
 import httpx
 
-from ..config import get_settings
-from .base import LiveRecords, RawRecord, SourceAdapter, SourceUnavailableError
+from .base import LiveRecords, RawRecord, SourceAdapter, SourceUnavailableError, declared_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -449,7 +448,7 @@ class HouseClerkAdapter(SourceAdapter):
     fixture_file: ClassVar[str] = "congressional_house_sample.json"
 
     def fetch_live(self, symbol: str) -> LiveRecords:
-        headers = {"User-Agent": get_settings().sec_edgar_user_agent}
+        headers = {"User-Agent": declared_user_agent()}
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(days=LOOKBACK_DAYS)
         try:

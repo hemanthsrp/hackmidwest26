@@ -13,8 +13,7 @@ from xml.etree import ElementTree
 
 import httpx
 
-from ..config import get_settings
-from .base import RawRecord, SourceAdapter, SourceUnavailableError
+from .base import RawRecord, SourceAdapter, SourceUnavailableError, declared_user_agent
 from . import sec_tickers
 from .form4 import parse_form4
 
@@ -37,8 +36,7 @@ class SecEdgarAdapter(SourceAdapter):
     fixture_file: ClassVar[str] = "sec_form4_sample.json"
 
     def fetch_live(self, symbol: str) -> list[RawRecord]:
-        settings = get_settings()
-        headers = {"User-Agent": settings.sec_edgar_user_agent}
+        headers = {"User-Agent": declared_user_agent()}
         try:
             with httpx.Client(headers=headers, timeout=10.0) as client:
                 cik = self._lookup_cik(client, symbol)

@@ -75,6 +75,7 @@ and does not provide complete news coverage or a validated assessment.
 - [Architecture](docs/ARCHITECTURE.md)
 - [API documentation](docs/API.md)
 - [Beta readiness and release blockers](docs/PUBLIC_BETA_READINESS.md)
+- [License, data-source terms and provenance](docs/COMPLIANCE.md)
 - [Project decisions](docs/DECISIONS.md)
 - [Deployment, backups and monitoring](docs/DEPLOYMENT.md)
 - [Archive of hackathon planning notes](docs/archive/README.md)
