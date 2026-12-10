@@ -16,10 +16,25 @@ for (const { path, heading } of pages) {
   test(`${path} renders without a page error`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // The Content-Security-Policy must not block anything the page needs.
+    await page.addInitScript(() =>
+      document.addEventListener("securitypolicyviolation", (event) =>
+        console.error(`CSP: ${event.violatedDirective} ${event.blockedURI}`),
+      ),
+    );
+    const violations: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().startsWith("CSP:")) violations.push(message.text());
+    });
 
     const response = await page.goto(path, { waitUntil: "networkidle" });
 
     expect(response?.status()).toBe(200);
+    const headers = response!.headers();
+    expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+'/);
+    expect(headers["strict-transport-security"]).toContain("max-age=");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(violations).toEqual([]);
     if (heading) await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     else await expect(page.getByRole("heading").first()).toBeVisible();
     expect(errors).toEqual([]);
