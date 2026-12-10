@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // The account-free pages a first-time visitor sees. Without a backend, live
 // research requests fail (503) and the pages must still render their content.
+const baseURL = "http://127.0.0.1:3200";
 const pages = [
   { path: "/", heading: "On your radar" },
   { path: "/stocks/AAPL", heading: "Apple · AAPL" },
@@ -27,7 +28,15 @@ for (const { path, heading } of pages) {
       if (message.text().startsWith("CSP:")) violations.push(message.text());
     });
 
+    // Visitors must never contact another site (fonts, scripts, images).
+    const outside: string[] = [];
+    page.on("request", (request) => {
+      if (!request.url().startsWith(baseURL)) outside.push(request.url());
+    });
+
     const response = await page.goto(path, { waitUntil: "networkidle" });
+    expect(outside).toEqual([]);
+    expect((await page.request.get("/icon.svg")).status()).toBe(200);
 
     expect(response?.status()).toBe(200);
     const headers = response!.headers();
