@@ -2,11 +2,12 @@
 
 What the repository's license, code provenance, data sources and dependencies allow, as checked on 2026-12-10. It records facts and the open decisions; it is not legal advice. The launch checklist in [PUBLIC_BETA_READINESS.md](PUBLIC_BETA_READINESS.md) points here for its source-terms item.
 
-## 1. License of Folio — undecided
+## 1. License of Folio — keep all rights reserved
 
-- The repository has no `LICENSE` file, and no `pyproject.toml` or `package.json` declares one. A public repository without a license is all rights reserved: others can read and fork it on GitHub but have no right to reuse it.
-- Several people committed to it (see `git shortlog -sne`). A license for the whole repository needs each author's agreement. Hemanth alone can license the original volatility code (section 2), not the later changes others made to it.
-- **Decision needed:** which license, and whether the other authors agree. Until then nothing here grants a license.
+- The repository has no `LICENSE` file, and no `pyproject.toml` or `package.json` declares one. Legally that means all rights reserved: others may read and fork it on GitHub but have no right to reuse it.
+- **Decision (2026-12-10): do not add an open-source license.** Folio is meant to become a public finance app, and MIT or Apache-2.0 would let anyone, a competitor included, copy and sell the code, including how Folio scores and explains things. Add a license only if that is a deliberate choice later.
+- **The repository itself is still public**, and anyone can read it today. A missing license does not hide the code. As of 2026-12-10 it has 0 forks and 0 stars, and GitHub's clone traffic shows 22 unique cloners in the last two weeks (that count includes the team and CI, so it does not show how many outsiders copied it). Making it private is the step that actually protects it. That is a separate decision: check first that your GitHub plan still allows the required status checks on a private repo, or `main` loses that protection.
+- Several people committed to the repository (see `git shortlog -sne`). Hemanth alone owns the original volatility code (section 2). Who owns the rest, and what the contributors agreed, should be written down before the app is commercial.
 
 ## 2. Volatility surface builder provenance — resolved
 
@@ -46,7 +47,7 @@ Scanned 2026-12-10.
 
 ## 5. Open decisions
 
-1. Folio's license, and whether the other authors agree (section 1).
+1. Whether to make the repository private, and a written agreement on who owns what with the other authors (section 1).
 2. A licensed price source in place of Yahoo before any public launch (section 3).
 3. Whether to turn off Seeking Alpha, and whether to show only headline, source and link for news (section 3).
 4. Whether Folio will ever make money, which changes the congressional-data answer (section 3).
