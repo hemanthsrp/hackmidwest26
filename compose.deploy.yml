@@ -38,6 +38,14 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://folio:${POSTGRES_PASSWORD}@database:5432/folio
+      # On by default here, unlike local: the decision engine treats a stock's data
+      # as stale after DECISION_STALE_AFTER_SECONDS (one day), so a host that only
+      # ingests by hand shows "stale data" the day after every deploy.
+      ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-true}
+      # SEC (and the congressional sites) ask for a declared contact; the scraper
+      # refuses to call them with the placeholder. Required, so a deploy cannot
+      # come up ingesting nothing from them.
+      SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:?Set SEC_EDGAR_USER_AGENT in .env (operator name and contact email)}
     restart: unless-stopped
 
   volatility:

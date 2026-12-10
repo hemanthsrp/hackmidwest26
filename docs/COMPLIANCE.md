@@ -32,7 +32,8 @@ What the repository's license, code provenance, data sources and dependencies al
 | **Reddit public listings** | Social posts | Reads Reddit's public JSON listings, not its API. The code records the terms and ban risk as accepted. | Keep off | Off by default and forced off in both Compose stacks. Do not turn it on for a host. |
 | **USDA drought and NOAA climate data** | Commodity context | US government data. NOAA's data service needs a free token. | Not individually reviewed | Read NOAA's terms when you set the token. |
 | **Robinhood MCP** | Read-only portfolio | Separate approval from Robinhood. | Off on hosted | See the Robinhood item in PUBLIC_BETA_READINESS.md. |
-| **Chat and embedding models** | Chat answers, search | Local Ollama models today. | Not reviewed | Check the model license when you pick a production provider. |
+| **Chat and embedding models** | Chat answers, search | Local Ollama models today. | Not reviewed | Check the model license and the provider's data terms when you pick a production provider. |
+| **FinBERT** (`DECISION_NLP_MODEL`, optional) | Reads news sentiment | The research-api README states its weights are non-commercial (CC BY-NC-SA 4.0). | Off by default | Leave unset on any commercial or public host. |
 
 What Folio shows from each news item is the title, a summary, the source name, a link and a date (`evidence[]` in [API.md](API.md)). Showing only the headline, the source and the link is the safest form of that.
 
