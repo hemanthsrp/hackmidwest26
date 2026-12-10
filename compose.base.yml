@@ -115,6 +115,14 @@ services:
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       PUBLIC_LIVE_RESEARCH: ${PUBLIC_LIVE_RESEARCH:-true}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      # Sign-in providers. A provider shows up on the login page only when its
+      # id is set; empty means off.
+      AUTH_GOOGLE_ID: ${AUTH_GOOGLE_ID:-}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
+      AUTH_APPLE_ID: ${AUTH_APPLE_ID:-}
+      AUTH_APPLE_SECRET: ${AUTH_APPLE_SECRET:-}
+      AUTH_MICROSOFT_ENTRA_ID_ID: ${AUTH_MICROSOFT_ENTRA_ID_ID:-}
+      AUTH_MICROSOFT_ENTRA_ID_SECRET: ${AUTH_MICROSOFT_ENTRA_ID_SECRET:-}
     # Bound to the host's loopback only; a hosted deploy puts an HTTPS proxy in front.
     ports:
       - "127.0.0.1:${HOST_PORT:-3100}:3000"
