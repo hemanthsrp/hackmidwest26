@@ -41,8 +41,8 @@ Sample mode accepts only `SPY`. Live mode accepts ticker-shaped symbols; a provi
 
 ## Provenance and limits
 
-The source was a local checkout of `vol-surface-builder` at commit `4612f97` when imported on 2026-10-10. The Black–Scholes, feed, interpolation, SVI, visualization, original tests, notebook, and Markdown methodology were carried over. Its old `setup.py` and `requirements.txt` are replaced by this service's `pyproject.toml`. Large generated charts and CSV output remain reproducible through the CLI.
+The source is Hemanth's own repository, [hemanthsrp/vol-surface-builder](https://github.com/hemanthsrp/vol-surface-builder), imported at commit `4612f97` on 2026-10-10. The Black–Scholes, feed, interpolation, SVI, visualization, original tests, notebook, and Markdown methodology were carried over. Its old `setup.py` and `requirements.txt` are replaced by this service's `pyproject.toml`. Large generated charts and CSV output remain reproducible through the CLI.
 
-The synthetic generator is a reduced-form, SVI-inspired illustration. Neither it nor the interpolated grid establishes an arbitrage-free surface, a current market forecast, or a validated assessment signal. The source README referred to an MIT license, but no license file was present in the provided checkout; confirm provenance before redistributing this service separately.
+The synthetic generator is a reduced-form, SVI-inspired illustration. Neither it nor the interpolated grid establishes an arbitrage-free surface, a current market forecast, or a validated assessment signal. The source README shows an MIT badge, but neither that repository nor this one has a license file yet, so nothing is licensed until the author adds one. Provenance is settled: that repository has two commits, both by its owner. See [docs/COMPLIANCE.md](../../docs/COMPLIANCE.md).
 
 See [methodology](docs/methodology.md), [source project README archive](docs/original-project-readme.md), and [source changelog](docs/CHANGELOG.md) for the transferred research documentation.

@@ -78,6 +78,24 @@ def describe_exception(exc: BaseException) -> str:
     return " ".join(text.split())
 
 
+def declared_user_agent() -> str:
+    """The User-Agent for SEC EDGAR and the congressional disclosure sites.
+
+    The SEC asks every automated client to declare who it is, with a contact
+    email (https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data),
+    and may block one that does not. The shipped default is a placeholder, so
+    a deploy that never set SEC_EDGAR_USER_AGENT is refused here rather than
+    sending it."""
+    from ..config import get_settings
+
+    value = get_settings().sec_edgar_user_agent.strip()
+    if "@" not in value or "<" in value:
+        raise SourceUnavailableError(
+            "SEC_EDGAR_USER_AGENT must name the operator and a real contact email"
+        )
+    return value
+
+
 class LiveRecords(list):
     """A live fetch's items plus an optional coverage note. An adapter returns
     this instead of a plain list when the source answered but only partly
