@@ -45,6 +45,8 @@ equity-position read tools; order and mutation tools are blocked. Robinhood
 requires a dedicated MCP account for external agents. Keep this connector
 disabled on hosted deployments until Robinhood approves that platform.
 
+To try Google, Apple or Microsoft sign-in, register `AUTH_URL` + `/api/auth/callback/google` (or `/apple`, `/microsoft-entra-id`) as the redirect URI with the provider, put its client ID and secret in the root `.env` (`AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`, and so on) and run `docker compose -f compose.frontend.yml up -d` again. The button on the login page turns on when the ID is set. With `ALLOW_REGISTRATION=false` a provider only signs in someone who already has a Folio account with the same email.
+
 Stop the services with:
 
 ```sh
