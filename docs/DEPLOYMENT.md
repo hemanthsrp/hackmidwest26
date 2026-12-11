@@ -29,7 +29,7 @@ Any one Docker host works; the hackathon's hosting study ([archive/AKAMAI_FEASIB
    HOST_PORT=3100                  # loopback port for the deploy's health check
    ```
 
-   Optional: `BACKUP_KEEP_DAYS` (default 14), `SUPPORT_EMAIL`, `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL`, `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (on by default here, so stocks stay fresh; set `false` only to stop all automatic ingest), `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`. Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
+   Optional: `BACKUP_KEEP_DAYS` (default 14), `SUPPORT_EMAIL`, `BROKER_ENCRYPTION_KEY`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `CHAT_MODEL` / `EMBEDDING_MODEL` (all four or none, see Chat provider below), `RESEND_API_KEY` / `EMAIL_FROM` / `DIGEST_JOB_SECRET`, `ALLOW_REGISTRATION`, `DECISION_NLP_MODEL`, `ENABLE_SCHEDULER` (on by default here, so stocks stay fresh; set `false` only to stop all automatic ingest), `SCHEDULER_SYMBOLS`, `SCHEDULER_INTERVAL_MINUTES`, `SCHEDULER_OFFHOURS_FACTOR`. Scraper keys go in `scraper-analysis.env` in the same folder. Every name is listed in [`compose.deploy.yml`](../compose.deploy.yml) and the [`compose.base.yml`](../compose.base.yml) it extends (the deploy copies both to the host); secrets never live in the repository.
 3. Point the domain's DNS (an `A` record, plus `AAAA` for IPv6) at the host, and allow only ports 22, 80 and 443 in the host's firewall (on Linode, a Cloud Firewall). The stack's `https` service (Caddy) gets and renews the Let's Encrypt certificate for `DOMAIN` by itself and forwards to the frontend; Postgres and the internal APIs are reachable only inside the Compose network.
 
 **On GitHub** (Settings)
@@ -46,6 +46,21 @@ Any one Docker host works; the hackathon's hosting study ([archive/AKAMAI_FEASIB
 | | `PUBLIC_URL` | The public address, e.g. `https://your.domain`. Shown on the deployment and checked by `uptime.yml`; set it to get downtime alerts |
 
 The deploy logs the host in to the registry with the run's short-lived token and logs out after pulling, so no registry credential is stored on the host.
+
+## Chat provider
+
+Chat answers and semantic search need an OpenAI-compatible provider. Set all four in the host's `.env`, or none to launch without them (the explanation is then a labeled template and the question does not narrow the evidence). The scraper gets the same four values, so it embeds stored articles with the same model the research API searches with. Do not put separate `AKAMAI_*` values in `scraper-analysis.env` for this: the stack's own values replace them.
+
+The chosen provider is Mistral. Its REST API takes `input` and returns `data[0].embedding`, the shape the code already expects, and `mistral-embed` returns 1024-dimensional vectors, which the database column requires. Mistral's commercial terms say it does not use customer data or outputs to train its models except in listed cases such as opt-in or feedback; read them for your account.
+
+```sh
+OPENAI_BASE_URL=https://api.mistral.ai/v1
+OPENAI_API_KEY=...                  # a Mistral API key, created in your own account
+CHAT_MODEL=mistral-small-latest     # check the current model list before you launch
+EMBEDDING_MODEL=mistral-embed
+```
+
+Chat questions go to the provider. The privacy page already covers a hosted model provider in general terms ("Research assistant and service providers"); have the legal review in PUBLIC_BETA_READINESS.md confirm it is specific enough. If you change the embedding model later, the articles already stored keep their old vectors and search will not match them until they are embedded again; on a fresh host there is nothing to redo. The first real call has not been tested against Mistral (no key was used in development), so send one chat message and one stock question on the host and read the `research-api` and `scraper-analysis` logs.
 
 ## A deploy
 
