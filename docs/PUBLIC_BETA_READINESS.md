@@ -21,7 +21,7 @@ These need your decisions, accounts or spending:
 3. **Legal review and contact.** Have the privacy and terms pages reviewed for the launch jurisdiction and hosting, and set `SUPPORT_EMAIL`.
 4. **Sources and license.** [COMPLIANCE.md](COMPLIANCE.md) lists each live source's terms. Yahoo prices and Seeking Alpha news are not OK for a public site, and the repository is still public. Settle those before the first deploy: the hosted stack now ingests on a schedule from the first start (`ENABLE_SCHEDULER` defaults to true there) and refuses to start without a real `SEC_EDGAR_USER_AGENT` in the host's `.env`.
 5. **Robinhood.** Keep it off on the hosted site until Robinhood approves the platform, and complete a security and privacy review before accepting account data.
-6. **Inference.** Chat runs on a local Ollama model. For a host, either set all four of `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `CHAT_MODEL` and `EMBEDDING_MODEL` (an OpenAI-compatible provider; embeddings must be 1024-dimensional), or set none and launch without chat: the explanation then falls back to a labeled template. Assessments remain current-evidence heuristics with no demonstrated predictive validity.
+6. **Inference.** Chat runs on a local Ollama model. The host's provider is Mistral, set with four `.env` values (DEPLOYMENT.md, "Chat provider"); it has not been tested with a real key. Or set none and launch without chat. Assessments remain current-evidence heuristics with no demonstrated predictive validity.
 
 ## Local release-candidate check
 

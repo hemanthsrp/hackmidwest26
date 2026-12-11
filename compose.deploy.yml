@@ -46,6 +46,13 @@ services:
       # refuses to call them with the placeholder. Required, so a deploy cannot
       # come up ingesting nothing from them.
       SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:?Set SEC_EDGAR_USER_AGENT in .env (operator name and contact email)}
+      # The scraper embeds each stored article with the same provider and model that
+      # research-api later searches with; the two must match or search finds nothing.
+      # One set of variables (OPENAI_*, CHAT_MODEL, EMBEDDING_MODEL in .env) feeds both.
+      AKAMAI_INFERENCE_BASE_URL: ${OPENAI_BASE_URL:-}
+      AKAMAI_INFERENCE_API_KEY: ${OPENAI_API_KEY:-}
+      AKAMAI_EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      AKAMAI_CHAT_MODEL: ${CHAT_MODEL:-}
     restart: unless-stopped
 
   volatility:

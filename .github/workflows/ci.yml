@@ -241,3 +241,7 @@ jobs:
           if env -u SEC_EDGAR_USER_AGENT docker compose --env-file /dev/null -f compose.deploy.yml config --quiet 2>/dev/null; then
             echo "::error::compose.deploy.yml must refuse to render without SEC_EDGAR_USER_AGENT"; exit 1
           fi
+          # The scraper must embed with the same provider and model research-api searches with.
+          chat=$(OPENAI_BASE_URL=https://p.invalid/v1 OPENAI_API_KEY=k CHAT_MODEL=c EMBEDDING_MODEL=e docker compose --env-file /dev/null -f compose.deploy.yml config)
+          echo "$chat" | grep -q 'AKAMAI_EMBEDDING_MODEL: e' || { echo "::error::scraper-analysis must receive EMBEDDING_MODEL"; exit 1; }
+          echo "$chat" | grep -q 'AKAMAI_INFERENCE_BASE_URL: https://p.invalid/v1' || { echo "::error::scraper-analysis must receive OPENAI_BASE_URL"; exit 1; }
