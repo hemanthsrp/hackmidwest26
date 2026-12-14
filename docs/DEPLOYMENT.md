@@ -56,11 +56,11 @@ The chosen provider is Mistral. Its REST API takes `input` and returns `data[0].
 ```sh
 OPENAI_BASE_URL=https://api.mistral.ai/v1
 OPENAI_API_KEY=...                  # a Mistral API key, created in your own account
-CHAT_MODEL=mistral-small-latest     # check the current model list before you launch
+CHAT_MODEL=mistral-small-2603       # a dated name stays the same; "-latest" names can change. List yours: GET /v1/models
 EMBEDDING_MODEL=mistral-embed
 ```
 
-Chat questions go to the provider. The privacy page already covers a hosted model provider in general terms ("Research assistant and service providers"); have the legal review in PUBLIC_BETA_READINESS.md confirm it is specific enough. If you change the embedding model later, the articles already stored keep their old vectors and search will not match them until they are embedded again; on a fresh host there is nothing to redo. The first real call has not been tested against Mistral (no key was used in development), so send one chat message and one stock question on the host and read the `research-api` and `scraper-analysis` logs.
+Chat questions go to the provider. The privacy page already covers a hosted model provider in general terms ("Research assistant and service providers"); have the legal review in PUBLIC_BETA_READINESS.md confirm it is specific enough. If you change the embedding model later, the articles already stored keep their old vectors and search will not match them until they are embedded again; on a fresh host there is nothing to redo. Checked directly against Mistral's API with a real key: `mistral-embed` returned 1024 numbers and `mistral-small-2603` answered a chat request. The app itself has not yet run against Mistral, so send one chat message and one stock question on the host and read the `research-api` and `scraper-analysis` logs.
 
 ## A deploy
 
