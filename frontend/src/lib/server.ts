@@ -8,6 +8,11 @@ export async function rateLimit(key: string, limit = 10, seconds = 900) {
   );
   return Number(result[0]?.count) <= limit;
 }
+/** The caller's address as the proxy in front of the app reports it; "" when there is
+ * none, as in local development. The last entry is the one our own proxy added. */
+export function clientAddress(headers: Headers) {
+  return headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "";
+}
 export function failure(
   message: string,
   status = 400,

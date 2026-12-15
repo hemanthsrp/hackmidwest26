@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { users, actionTokens, sessionRegistry } from "@/lib/schema";
 import { hashPassword, sameOrigin, tokenHash } from "@/lib/security";
-import { failure, rateLimit, sendEmail } from "@/lib/server";
+import { clientAddress, failure, rateLimit, sendEmail } from "@/lib/server";
 import { accountStage, onPasswordReset, onVerified } from "@/lib/account";
 const input = z.object({
   action: z.enum(["register", "forgot", "reset", "verify", "resend"]),
@@ -30,6 +30,10 @@ export async function POST(r: Request) {
   if (!sameOrigin(r)) return failure("Invalid request origin.", 403);
   if (!process.env.DATABASE_URL)
     return failure("Account services are not configured yet.", 503);
+  // Every request here can start a 128 MB password hash or send an email.
+  const ip = clientAddress(r.headers);
+  if (ip && !(await rateLimit(`identity-ip:${ip}`, 20)))
+    return failure("Too many attempts. Try again in 15 minutes.", 429);
   try {
     const p = input.safeParse(await r.json());
     if (!p.success)
