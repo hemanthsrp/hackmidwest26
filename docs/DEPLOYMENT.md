@@ -49,7 +49,7 @@ The deploy logs the host in to the registry with the run's short-lived token and
 
 ## Chat provider
 
-Chat answers and semantic search need an OpenAI-compatible provider. Set all four in the host's `.env`, or none to launch without them (the explanation is then a labeled template and the question does not narrow the evidence). The scraper gets the same four values, so it embeds stored articles with the same model the research API searches with. Do not put separate `AKAMAI_*` values in `scraper-analysis.env` for this: the stack's own values replace them.
+Chat answers and semantic search need an OpenAI-compatible provider. Set all four in the host's `.env`, or none to launch without them (the explanation is then a labeled template, and chat is not given the stored records closest in meaning to the question). The scraper gets the same four values, so it embeds stored articles with the same model the research API searches with. Do not put separate `AKAMAI_*` values in `scraper-analysis.env` for this: the stack's own values replace them.
 
 The chosen provider is Mistral. Its REST API takes `input` and returns `data[0].embedding`, the shape the code already expects, and `mistral-embed` returns 1024-dimensional vectors, which the database column requires. Mistral's commercial terms say it does not use customer data or outputs to train its models except in listed cases such as opt-in or feedback; read them for your account.
 
