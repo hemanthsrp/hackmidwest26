@@ -7,6 +7,8 @@ Form 4 / 8-K filings as evidence. It does not parse Form 4 XML line items
 (shares/price) yet -- that is a documented follow-up, not silently skipped.
 """
 
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import ClassVar
 from xml.etree import ElementTree
@@ -29,6 +31,21 @@ RELEVANT_FORMS = {"4", "8-K"}
 MAX_FILING_AGE_DAYS = 30
 MAX_RECORDS = 10
 
+# SEC allows 10 requests a second per address. Every SEC call in this process waits on one
+# shared clock, so several ingests running at once together stay near 6 a second.
+_MIN_GAP_SECONDS = 0.15
+_pace_lock = threading.Lock()
+_last_request = 0.0
+
+
+def _pace(request: httpx.Request) -> None:
+    global _last_request
+    with _pace_lock:
+        wait = _last_request + _MIN_GAP_SECONDS - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.monotonic()
+
 
 class SecEdgarAdapter(SourceAdapter):
     name: ClassVar[str] = "sec_edgar"
@@ -38,7 +55,7 @@ class SecEdgarAdapter(SourceAdapter):
     def fetch_live(self, symbol: str) -> list[RawRecord]:
         headers = {"User-Agent": declared_user_agent()}
         try:
-            with httpx.Client(headers=headers, timeout=10.0) as client:
+            with httpx.Client(headers=headers, timeout=10.0, event_hooks={"request": [_pace]}) as client:
                 cik = self._lookup_cik(client, symbol)
                 if cik is None:
                     raise SourceUnavailableError(f"no CIK found for symbol {symbol}")

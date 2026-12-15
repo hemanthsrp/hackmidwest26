@@ -81,6 +81,29 @@ def trigger_ingestion(symbol: str, environ: Mapping[str, str] = os.environ) -> N
         raise ProviderUnavailableError("Evidence ingestion did not complete; no assessment was generated.", {"provider": "scraper_analysis"})
 
 
+# shortcut: per-process memory of one float per symbol asked for, no eviction; fine
+# until symbols come from untrusted input at scale, then cap it to the covered set.
+_ingest_until: dict[str, float] = {}
+_ingest_locks: dict[str, threading.Lock] = {}
+_ingest_guard = threading.Lock()
+
+
+def refresh_once(symbol: str) -> bool:
+    """Ask the scraper to refresh a symbol unless one finished within the cache window.
+
+    Callers for the same symbol queue on one lock, so a burst of page views runs a single
+    ingest and the others reuse it. A failed ingest is not remembered. Returns whether an
+    ingest ran."""
+    with _ingest_guard:
+        lock = _ingest_locks.setdefault(symbol, threading.Lock())
+    with lock:
+        if time.monotonic() < _ingest_until.get(symbol, 0.0):
+            return False
+        trigger_ingestion(symbol)
+        _ingest_until[symbol] = time.monotonic() + stored_cache_seconds()
+        return True
+
+
 def set_quant_provider(provider: QuantProvider | None) -> None:
     """Register the math. It is called once per live assessment and should return a
     ``decision_maker.QuantInput`` whose ``vol_surface`` carries the surface statistics
@@ -254,6 +277,7 @@ def reset() -> None:
     _decision_maker, _built, _quant_provider = None, False, None
     _scoring_maker, _scoring_built = None, False
     _stored_cache.clear()
+    _ingest_until.clear()
 
 
 def sample_decision_maker() -> Any:
@@ -274,8 +298,8 @@ def assess(
     from decision_maker.models import ResponseWarning
 
     if not sample and ingest:
-        trigger_ingestion(symbol)
-        forget_stored(symbol)  # stored evidence just changed
+        if refresh_once(symbol):
+            forget_stored(symbol)  # stored evidence just changed
     request = DecisionRequest(
         symbol=symbol, query=query, preferences=Preferences(**preferences), mode="sample" if sample else "live"
     )
