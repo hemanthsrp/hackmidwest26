@@ -208,6 +208,13 @@ jobs:
           restored=$(docker exec "$DB" psql -U folio -d restored -tAc "$counts")
           echo "original: $original"; echo "restored: $restored"
           test -n "$original" && test "$original" = "$restored"
+      # Sign-up, email links, password reset, sign-in rules and account deletion, run
+      # against the migrated database above. Plain `npm test` skips them (no database).
+      - name: Frontend account flows on the real database
+        env:
+          TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: npx vitest run db.test
+        working-directory: frontend
 
   deploy-config:
     name: Deploy stack config

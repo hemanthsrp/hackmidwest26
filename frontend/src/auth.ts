@@ -14,6 +14,7 @@ import {
   sessionRegistry,
 } from "@/lib/schema";
 import { authorizeCredentials } from "@/lib/credentials";
+import { allowSignIn } from "@/lib/provider-signin";
 const providers = [
   Credentials({
     credentials: { email: {}, password: {} },
@@ -40,20 +41,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
-    async signIn({ account, user, profile }) {
-      if (account?.provider === "credentials") return true;
-      if (!process.env.DATABASE_URL) return false;
-      const email = user.email?.toLowerCase();
-      if (!email) return false;
-      const [existing] = await db()
-        .select()
-        .from(users)
-        .where(eq(users.email, email));
-      if (!existing && process.env.ALLOW_REGISTRATION !== "true") return false;
-      if (account?.provider === "google" && profile?.email_verified !== true)
-        return false;
-      return true;
-    },
+    signIn: allowSignIn,
     async jwt({ token, user }) {
       if (user?.id) {
         const id = crypto.randomUUID();
