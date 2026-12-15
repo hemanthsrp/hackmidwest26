@@ -35,8 +35,16 @@ curl --fail http://localhost:8100/health
 
 Use the `HOST_PORT` and `RESEARCH_API_PORT` from your `.env` if you changed them. Then walk through the app: a stock page, its sample/live label and source timestamps, and an unavailable provider's explicit error state.
 
+## Checks only a person can do (on the hosted site)
+
+CI covers the sender's request, the provider list and callback addresses, and the account pages in a browser against a real database. It cannot sign in at Google, Apple or Microsoft or send a real email. Before opening sign-ups, do each once on the HTTPS address, with an account you own:
+
+1. **Email.** Create an account with an address you can read. The verification email arrives (check spam), the link opens the login page, and the account then signs in. Then "Forgot password": the email arrives, the new password works and the old one does not.
+2. **Each configured provider** (Google, Apple, Microsoft). Its button is enabled on the login page; signing in lands on the dashboard; the provider's console lists exactly `https://<your domain>/api/auth/callback/<google | apple | microsoft-entra-id>` as the redirect address. A provider with no client id in `.env` shows a disabled button.
+3. **Sign-in rate limits behind Caddy.** Make a few wrong sign-ins and confirm a different person on another connection is not locked out (the limit is per address, taken from `X-Forwarded-For`).
+
 ## What has been verified
 
-- **CI on `main`** (every push): frontend typecheck, unit tests, build, browser smoke test of every public page and `npm audit`; every Python service's tests; a fresh-database schema check with a backup restore; all Docker image builds; the deploy stack's config; Python lock and `pip-audit`.
+- **CI on `main`** (every push): frontend typecheck, unit tests, build, browser smoke test of every public page, account pages in a browser on a real database, and `npm audit`; every Python service's tests; a fresh-database schema check with a backup restore and the sign-up, reset, provider-rule and account-delete tests on that database; all Docker image builds; the deploy stack's config; Python lock and `pip-audit`.
 - **Locally on 2026-12-09:** research-api 133 and decision-maker 160 tests, frontend 24 unit tests and 7 browser tests; a backup of the local database (1,861 evidence rows) restored into a fresh Postgres with every table's row count matching.
 - **Not verified:** any public URL, the production database, email delivery, a production inference provider, uptime alerts against a real deploy, and source coverage beyond the 10 covered stocks.
