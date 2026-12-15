@@ -42,6 +42,23 @@ describe("research route", () => {
     });
   });
 
+  it("waits longer than research-api's 90 s ingest wait for a live answer", async () => {
+    auth.mockResolvedValue({ user: { id: "user-1" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 200 })),
+    );
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+
+    await GET(
+      new Request("http://localhost:3000/api/research?symbol=AAPL&mode=live"),
+    );
+
+    expect(timeout).toHaveBeenCalledWith(expect.any(Number));
+    expect(timeout.mock.calls[0][0]).toBeGreaterThan(90_000);
+    timeout.mockRestore();
+  });
+
   it("does not forward live research without a session", async () => {
     auth.mockResolvedValue(null);
     const fetchMock = vi.fn();
