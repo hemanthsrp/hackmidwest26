@@ -126,9 +126,11 @@ class PostgresEvidenceStore:
         from .db import connect
 
         with connect(self._settings) as conn, conn.cursor() as cur:
+            embed = True  # one failed call ends embedding for this batch: an outage must not cost a timeout per article
             for item in items:
                 with_evidence_policy(item)
-                embedding = get_embedding(f"{item.title}\n{item.summary or ''}")
+                embedding = get_embedding(f"{item.title}\n{item.summary or ''}") if embed else None
+                embed = embedding is not None
                 cur.execute(
                     """
                     INSERT INTO evidence (

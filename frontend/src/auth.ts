@@ -5,7 +5,6 @@ import Apple from "next-auth/providers/apple";
 import Microsoft from "next-auth/providers/microsoft-entra-id";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { and, eq, gt } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   users,
@@ -14,37 +13,11 @@ import {
   verificationTokens,
   sessionRegistry,
 } from "@/lib/schema";
-import { verifyPassword } from "@/lib/security";
-import { canSignInWithPassword } from "@/lib/account";
-import { rateLimit } from "@/lib/server";
+import { authorizeCredentials } from "@/lib/credentials";
 const providers = [
   Credentials({
     credentials: { email: {}, password: {} },
-    authorize: async (raw) => {
-      const p = z
-        .object({
-          email: z.email().transform((x) => x.toLowerCase()),
-          password: z.string().min(1).max(1024),
-        })
-        .safeParse(raw);
-      if (!p.success || !process.env.DATABASE_URL) return null;
-      if (!(await rateLimit(`login:${p.data.email}`))) return null;
-      const [user] = await db()
-        .select()
-        .from(users)
-        .where(eq(users.email, p.data.email));
-      if (
-        !canSignInWithPassword(user) ||
-        !(await verifyPassword(p.data.password, user.passwordHash!))
-      )
-        return null;
-      return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        image: user.image,
-      };
-    },
+    authorize: authorizeCredentials,
   }),
   ...(process.env.AUTH_GOOGLE_ID ? [Google] : []),
   ...(process.env.AUTH_APPLE_ID ? [Apple] : []),
