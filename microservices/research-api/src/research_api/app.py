@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import assessment, recommendations
+from .cache import prune
 from .universe import INDUSTRIES
 
 logger = logging.getLogger(__name__)
@@ -170,6 +171,7 @@ def _decide(request: ResearchAssessmentRequest, symbol: str) -> JSONResponse:
         forget_assessment(symbol)  # feeds re-read the evidence this request just refreshed
     if not sample and cache_seconds:
         _LIVE_ASSESSMENT_CACHE[cache_key] = (monotonic() + cache_seconds, deepcopy(body))
+        prune(_LIVE_ASSESSMENT_CACHE)
     return JSONResponse(content=body)
 
 
