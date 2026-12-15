@@ -21,6 +21,17 @@ jobs:
   frontend:
     name: Frontend build and security audit
     runs-on: ubuntu-latest
+    # For the account-page browser tests only; the other steps need no database.
+    services:
+      database:
+        image: pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
+        env:
+          POSTGRES_USER: folio
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: folio
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U folio" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -56,6 +67,16 @@ jobs:
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend
+      # Sign in, email links, password reset and account deletion in a real browser,
+      # against the same build and a migrated database.
+      - name: Account pages in a browser, on a real database
+        run: |
+          npx drizzle-kit migrate
+          npm run test:e2e:db
+        working-directory: frontend
+        env:
+          DATABASE_URL: postgresql://folio:ci@localhost:5432/folio
+          TEST_DATABASE_URL: postgresql://folio:ci@localhost:5432/folio
       - run: npm audit --omit=dev
         working-directory: frontend
 
