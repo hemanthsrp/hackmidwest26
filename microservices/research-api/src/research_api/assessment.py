@@ -22,6 +22,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from .cache import prune
 from .decision import JevDecisionAdapter, JevExplanationAdapter
 from .inference import AkamaiInferenceClient, InferenceConfigurationError, InferenceResponse, InferenceSettings
 from .quant import vol_surface_provider
@@ -377,6 +378,7 @@ def decide_stored(symbol: str, horizon: str = "30d", risk_profile: str = "balanc
     if seconds:
         with _stored_lock:
             _stored_cache[key] = (time.monotonic() + seconds, response)
+            prune(_stored_cache)
     return response
 
 

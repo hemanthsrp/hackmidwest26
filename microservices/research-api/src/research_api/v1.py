@@ -23,6 +23,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, 
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from . import storage
+from .cache import CACHE_LIMIT, prune
 from .inference import AkamaiInferenceClient, InferenceSettings, InferenceResponse
 
 logger = logging.getLogger(__name__)
@@ -199,12 +200,18 @@ def assess_cached(symbol):
         return hit[1]
     with _assess_guard:
         lock = _assess_locks.setdefault(symbol, threading.Lock())
+        if len(_assess_locks) > CACHE_LIMIT:
+            # Locks of symbols nobody is fetching; dropping one only lets two threads
+            # fetch the same symbol at once, which costs a duplicate read.
+            for name in [n for n, held in list(_assess_locks.items()) if n != symbol and not held.locked()]:
+                _assess_locks.pop(name, None)
     with lock:
         hit = _assess_cache.get(symbol)
         if hit and hit[0] > time.monotonic():
             return hit[1]
         result = assess(symbol)
         _assess_cache[symbol] = (time.monotonic() + ttl, result)
+        prune(_assess_cache)
         return result
 
 

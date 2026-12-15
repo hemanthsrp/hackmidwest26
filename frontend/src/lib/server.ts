@@ -1,8 +1,23 @@
-import { sql } from "drizzle-orm";
+import { lt, sql } from "drizzle-orm";
 import { db } from "./db";
+import { actionTokens, rateLimits, sessionRegistry } from "./schema";
 import { assertion, tokenHash } from "./security";
+let lastPrune = 0;
+// A row past its expiry does nothing: a rate-limit window restarts, a session or an
+// email link is refused. Removing them only stops the tables growing for ever (a row
+// per sign-in, per email link, per address and email tried). Every sign-in and sign-up
+// passes rateLimit, so it carries the clean-up, at most every 10 minutes per process.
+async function pruneExpired() {
+  if (Date.now() - lastPrune < 600_000) return;
+  lastPrune = Date.now();
+  const now = new Date();
+  await db().delete(rateLimits).where(lt(rateLimits.expires, sql`now()`));
+  await db().delete(sessionRegistry).where(lt(sessionRegistry.expires, now));
+  await db().delete(actionTokens).where(lt(actionTokens.expires, now));
+}
 export async function rateLimit(key: string, limit = 10, seconds = 900) {
   const hash = tokenHash(key);
+  await pruneExpired().catch(() => {}); // a failed clean-up must never block a sign-in
   const result = await db().execute(
     sql`INSERT INTO rate_limits (key,count,expires) VALUES (${hash},1,now()+${seconds}*interval '1 second') ON CONFLICT (key) DO UPDATE SET count=CASE WHEN rate_limits.expires<now() THEN 1 ELSE rate_limits.count+1 END, expires=CASE WHEN rate_limits.expires<now() THEN now()+${seconds}*interval '1 second' ELSE rate_limits.expires END RETURNING count`,
   );
