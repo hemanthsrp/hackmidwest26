@@ -589,8 +589,12 @@ def chat_symbols(message, holdings):
     candidates = sorted(set(UNIVERSE) | set(held))
     # Curated tickers match in any case ("nvda"); a held ticker only in capitals, since
     # holdings such as T, F or IT are also ordinary words ("don't" contains \bt\b).
+    # A curated stock is also found by the first word of its name ("Apple", "JPMorgan").
     mentioned = [
-        symbol for symbol in candidates if re.search(r"\b" + symbol + r"\b", message, re.I if symbol in UNIVERSE else 0)
+        symbol
+        for symbol in candidates
+        if re.search(r"\b" + symbol + r"\b", message, re.I if symbol in UNIVERSE else 0)
+        or (symbol in UNIVERSE and re.search(r"\b" + re.escape(UNIVERSE[symbol][0].split()[0]) + r"\b", message, re.I))
     ]
     # A question about a sector ("technology stocks") uses that sector's curated stocks,
     # grouped the same way as the industry pages (technology includes ai).

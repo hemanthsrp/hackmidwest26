@@ -1,5 +1,8 @@
 import { auth } from "@/auth";
 import { failure, rateLimit, service } from "@/lib/server";
+// Longer than research-api waits for the scraper (INGEST_TIMEOUT_SECONDS, 90 s) plus
+// scoring, so the page never gives up while the ingest is still running.
+const LIVE_RESEARCH_TIMEOUT_MS = 120000;
 export async function GET(r: Request) {
   const url = new URL(r.url);
   const symbol = (url.searchParams.get("symbol") || "").trim().toUpperCase();
@@ -119,7 +122,7 @@ export async function GET(r: Request) {
             risk_profile: riskProfile || "balanced",
           },
         }),
-        signal: AbortSignal.timeout(75000),
+        signal: AbortSignal.timeout(LIVE_RESEARCH_TIMEOUT_MS),
       },
     );
     return new Response(await response.text(), {

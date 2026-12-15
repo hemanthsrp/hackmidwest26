@@ -263,6 +263,14 @@ def test_chat_matches_held_word_like_tickers_only_in_capitals():
     assert v1.chat_symbols('tell me about nvda and aapl',held)==['AAPL','NVDA']
 
 
+def test_chat_finds_a_curated_stock_by_the_first_word_of_its_name():
+    assert v1.chat_symbols('What is the evidence saying about Apple right now?', []) == ['AAPL']
+    assert v1.chat_symbols('compare nvidia with JPMorgan', []) == ['JPM', 'NVDA']
+    assert v1.chat_symbols('How is Exxon doing?', [{'symbol': 'AAPL'}]) == ['XOM']
+    # A name that is not covered still falls back to holdings.
+    assert v1.chat_symbols('What about Walmart?', [{'symbol': 'AAPL'}]) == ['AAPL']
+
+
 def test_an_expired_robinhood_grant_ends_the_connection_and_its_cached_holdings(monkeypatch):
     monkeypatch.setenv('BROKER_ENCRYPTION_KEY',base64.b64encode(b'a'*32).decode())
     broker._mark_connected('alice',{'access_token':'t','refresh_token':None,'expires_at':0,'client_id':'c'})
