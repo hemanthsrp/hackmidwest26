@@ -271,6 +271,59 @@ def test_chat_finds_a_curated_stock_by_the_first_word_of_its_name():
     assert v1.chat_symbols('What about Walmart?', [{'symbol': 'AAPL'}]) == ['AAPL']
 
 
+def _days_ago(days):
+    return datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat()
+
+
+def test_chat_matches_are_the_questions_closest_records_from_the_last_30_days(monkeypatch):
+    from research_api import assessment
+
+    records = [
+        {'id': 'filing', 'title': 'Insider sold', 'published_at': _days_ago(10), 'data_mode': 'live'},
+        {'id': 'news', 'title': 'News today', 'published_at': _days_ago(0), 'data_mode': 'live'},
+        {'id': 'ancient', 'title': 'Old filing', 'published_at': _days_ago(60), 'data_mode': 'live'},
+        {'id': 'fixture', 'title': 'Sample', 'published_at': _days_ago(1), 'data_mode': 'sample'},
+        {'id': 'undated', 'title': 'No date', 'data_mode': 'live'},
+    ]
+    monkeypatch.setattr(assessment, 'semantic_ids', lambda symbol, question, limit: ['filing', 'ancient', 'fixture', 'undated', 'gone', 'news'])
+    monkeypatch.setattr(v1, 'source_records', lambda symbol: (records, []))
+
+    matches = v1.chat_matches('AAPL', 'What are insiders doing?')
+
+    # The closest first; too old, sample, undated and unknown records are left out.
+    assert [m['id'] for m in matches] == ['filing', 'news']
+
+
+def test_chat_goes_without_matches_when_semantic_search_is_unavailable(monkeypatch):
+    from research_api import assessment
+
+    monkeypatch.setattr(assessment, 'semantic_ids', lambda symbol, question, limit: None)
+    assert v1.chat_matches('AAPL', 'anything') == []
+
+
+def test_chat_streaming_sends_the_matches_to_the_model(monkeypatch):
+    monkeypatch.setattr(v1, 'assess_cached', lambda symbol: {'symbol': symbol, 'evidence': [], 'signals': [], 'assessment': {'label': 'hold'}})
+    monkeypatch.setattr(v1, 'chat_matches', lambda symbol, question: [{'id': 'filing', 'title': 'Insider sold 110,000 shares', 'data_mode': 'live'}])
+    monkeypatch.setattr(v1.InferenceSettings, 'from_environ', lambda _: type('S', (), {'base_url': 'http://x', 'api_key': 'k', 'chat_model': 'm'})())
+    sent = {}
+
+    class Stream:
+        is_success = True
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def iter_lines(self): return iter(['data: {"choices":[{"delta":{"content":"ok"}}]}', 'data: [DONE]'])
+
+    def stream(method, url, **kwargs):
+        sent.update(kwargs['json'])
+        return Stream()
+
+    monkeypatch.setattr(v1.httpx, 'stream', stream)
+    response = TestClient(app).post('/v1/chat/stream', headers=headers(), json={'message': 'What are Apple insiders doing?', 'preferences': {}})
+
+    assert response.status_code == 200
+    assert 'Insider sold 110,000 shares' in sent['messages'][0]['content']
+
+
 def test_an_expired_robinhood_grant_ends_the_connection_and_its_cached_holdings(monkeypatch):
     monkeypatch.setenv('BROKER_ENCRYPTION_KEY',base64.b64encode(b'a'*32).decode())
     broker._mark_connected('alice',{'access_token':'t','refresh_token':None,'expires_at':0,'client_id':'c'})

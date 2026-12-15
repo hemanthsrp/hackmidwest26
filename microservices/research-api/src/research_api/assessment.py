@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import lru_cache
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -189,6 +190,34 @@ def _text_classifier(environ: Mapping[str, str]) -> Any:
     return _text_classifiers[model]
 
 
+def _embedder(settings: InferenceSettings) -> Callable[[str], list[float]]:
+    """Embeds a question. The last few answers are kept, so asking about several stocks
+    in one message costs one call to the provider."""
+    client = AkamaiInferenceClient(settings, httpx_transport)
+    return lru_cache(maxsize=128)(lambda text: client.embedding(text)["data"][0]["embedding"])
+
+
+_semantic_source: Any = None
+_semantic_built = False
+
+
+def semantic_ids(symbol: str, question: str, limit: int) -> list[str] | None:
+    """Ids of the stored records closest in meaning to the question, best first. None when
+    semantic search is not configured or fails; the caller then goes without."""
+    global _semantic_source, _semantic_built
+    if not _semantic_built:
+        _semantic_built = True
+        url = os.environ.get("DATABASE_URL", "").strip()
+        try:
+            from decision_maker import PgEvidenceSource
+
+            if url:
+                _semantic_source = PgEvidenceSource(url, embedder=_embedder(InferenceSettings.from_environ(os.environ)))
+        except (ImportError, InferenceConfigurationError, ValueError):
+            _semantic_source = None
+    return _semantic_source.search(symbol, question, limit) if _semantic_source else None
+
+
 def build_decision_maker(environ: Mapping[str, str] = os.environ, *, scoring_only: bool = False) -> Any:
     """The live decision maker, or None when it cannot be built.
 
@@ -216,9 +245,7 @@ def build_decision_maker(environ: Mapping[str, str] = os.environ, *, scoring_onl
                 ", ".join(error.missing_names),
             )
     if settings is not None:
-        # Akamai always serves the embeddings (semantic search of the user's question).
-        client = AkamaiInferenceClient(settings, httpx_transport)
-        embedder = lambda text: client.embedding(text)["data"][0]["embedding"]  # noqa: E731
+        embedder = _embedder(settings)
     if not scoring_only:
         agent_factory, chat_model = _explanation_agent(environ, settings)
 
@@ -273,8 +300,9 @@ def get_decision_maker() -> Any:
 
 def reset() -> None:
     """Forget the cached decision maker and the registered math (tests, config reloads)."""
-    global _decision_maker, _built, _quant_provider, _scoring_maker, _scoring_built
+    global _decision_maker, _built, _quant_provider, _scoring_maker, _scoring_built, _semantic_source, _semantic_built
     _decision_maker, _built, _quant_provider = None, False, None
+    _semantic_source, _semantic_built = None, False
     _scoring_maker, _scoring_built = None, False
     _stored_cache.clear()
     _ingest_until.clear()
