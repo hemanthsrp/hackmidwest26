@@ -24,6 +24,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from . import storage
 from .cache import CACHE_LIMIT, prune
+from .symbols import is_symbol
 from .inference import AkamaiInferenceClient, InferenceSettings, InferenceResponse
 
 logger = logging.getLogger(__name__)
@@ -218,7 +219,7 @@ def assess_cached(symbol):
 @router.get("/stocks/{symbol}")
 def stock(symbol: str, uid=Depends(user_id)):
     symbol = symbol.upper()
-    if not re.fullmatch("[A-Z]{1,5}", symbol):
+    if not is_symbol(symbol):
         raise HTTPException(400, "Invalid symbol")
     return assess_cached(symbol)
 
@@ -229,7 +230,7 @@ HISTORY_RANGES = ("1W", "1M", "3M", "1Y")
 @router.get("/stocks/{symbol}/history")
 def stock_history(symbol: str, range: str = "1M", uid=Depends(user_id)):
     symbol = symbol.upper()
-    if not re.fullmatch("[A-Z]{1,5}", symbol):
+    if not is_symbol(symbol):
         raise HTTPException(400, "Invalid symbol")
     if range not in HISTORY_RANGES:
         raise HTTPException(400, "Invalid range")
@@ -380,7 +381,7 @@ def research_feed_item(symbol, name, industry, snapshot):
 
 
 def warm_holding_research(symbols):
-    unique = sorted({symbol for symbol in symbols if re.fullmatch("[A-Z]{1,5}", symbol)})
+    unique = sorted({symbol for symbol in symbols if is_symbol(symbol)})
     with ThreadPoolExecutor(max_workers=min(_RANK_MAX_WORKERS, max(1, len(unique)))) as pool:
         list(pool.map(assess_cached, unique))
 
@@ -618,19 +619,82 @@ def sse_event(value):
     return "data: " + json.dumps(value, separators=(",", ":")) + "\n\n"
 
 
-def chat_symbols(message, holdings):
+# Capitalised words that are also US tickers but are far more often just words or acronyms.
+_NOT_TICKERS = frozenset(
+    "A I AI ALL ARE CAN CEO CFO EPS ETF FED FOR GDP GO HAS IPO IT NEW NOW ON ONE OUT PE SEC SEE SO TOP US USA USD YTD".split()
+)
+_listed_cache: dict[str, tuple[float, bool]] = {}
+
+
+def sec_listed(symbol):
+    """Whether the SEC lists this ticker (asked of the scraper, which holds the SEC's table).
+    Remembered a day when listed and an hour when not; an unreachable scraper is not remembered."""
+    hit = _listed_cache.get(symbol)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    base = os.getenv("SCRAPER_API_URL")
+    if not base:
+        return False
+    try:
+        response = _http.get(f"{base.rstrip('/')}/symbols/{symbol}")
+        response.raise_for_status()
+        listed = bool(response.json().get("listed"))
+    except (httpx.HTTPError, ValueError):
+        return False
+    _listed_cache[symbol] = (time.monotonic() + (86400 if listed else 3600), listed)
+    prune(_listed_cache)
+    return listed
+
+
+def chat_new_symbols(message, known, limit=2):
+    """US-listed tickers the question names that Folio does not cover yet: `$ko` in any case,
+    or KO in capitals (common words excluded), checked against the SEC's list. At most 10
+    distinct words are checked and `limit` returned, so a long message costs a few lookups."""
+    named = [m.upper() for m in re.findall(r"\$([A-Za-z]{1,5})\b", message)]
+    named += [m for m in re.findall(r"\b[A-Z]{2,5}\b", message) if m not in _NOT_TICKERS]
+    found = []
+    for symbol in list(dict.fromkeys(named))[:10]:
+        if symbol not in known and is_symbol(symbol) and sec_listed(symbol):
+            found.append(symbol)
+            if len(found) == limit:
+                break
+    return found
+
+
+_on_demand: list[float] = []  # when recent chat-triggered ingests started
+_on_demand_lock = threading.Lock()
+
+
+def on_demand_allowed():
+    """A ceiling on chat-triggered ingests across all users (each costs source requests and
+    embeddings): ON_DEMAND_INGESTS_PER_HOUR, default 60.
+    shortcut: per process; share it through the database if research-api runs as several replicas."""
+    try:
+        limit = max(0, int(os.getenv("ON_DEMAND_INGESTS_PER_HOUR", "60")))
+    except ValueError:
+        limit = 60
+    now = time.monotonic()
+    with _on_demand_lock:
+        _on_demand[:] = [t for t in _on_demand if now - t < 3600]
+        if len(_on_demand) >= limit:
+            return False
+        _on_demand.append(now)
+        return True
+
+
+def chat_symbols(message, holdings, extra=()):
     held = [
         position["symbol"]
         for position in holdings
         if isinstance(position, dict)
         and isinstance(position.get("symbol"), str)
-        and re.fullmatch("[A-Z]{1,5}", position["symbol"])
+        and is_symbol(position["symbol"])
     ]
     candidates = sorted(set(UNIVERSE) | set(held))
     # Curated tickers match in any case ("nvda"); a held ticker only in capitals, since
     # holdings such as T, F or IT are also ordinary words ("don't" contains \bt\b).
     # A curated stock is also found by the first word of its name ("Apple", "JPMorgan").
-    mentioned = [
+    mentioned = list(extra) + [
         symbol
         for symbol in candidates
         if re.search(r"\b" + symbol + r"\b", message, re.I if symbol in UNIVERSE else 0)
@@ -664,7 +728,21 @@ def chat_stream(body: ChatInput, uid=Depends(user_id)):
         )
     remembered = storage.read(uid, "memory") if body.preferences.get("memory") else []
     holdings = portfolio(uid)["data"]["positions"]
-    symbols = chat_symbols(body.message, holdings)
+    from . import assessment as engine
+
+    held = {h["symbol"] for h in holdings if isinstance(h, dict) and is_symbol(h.get("symbol"))}
+    fresh = chat_new_symbols(body.message, set(UNIVERSE) | held)
+    symbols = chat_symbols(body.message, holdings, fresh)
+    for symbol in fresh:
+        # A stock Folio does not track yet: fetch what the sources have now, then answer from it.
+        if not on_demand_allowed():
+            break
+        try:
+            if engine.refresh_once(symbol):
+                forget_assessment(symbol)
+                engine.forget_stored(symbol)
+        except Exception as exc:  # the answer then uses whatever is stored, or says there is none
+            logger.warning("on-demand ingest for %s failed: %s", symbol, type(exc).__name__)
     evidence = []
     for symbol in symbols[:8]:
         try:

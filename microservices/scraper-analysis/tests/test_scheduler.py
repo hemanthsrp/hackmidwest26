@@ -152,7 +152,7 @@ def test_scheduler_is_off_by_default():
 
 def test_enabled_scheduler_starts_with_app_and_stops_cleanly(monkeypatch):
     settings = SimpleNamespace(enable_scheduler=True, scheduler_symbols="AAPL, bad!, MSFT",
-                               scheduler_interval_minutes=30, scheduler_offhours_factor=4, scheduler_tag=False)
+                               scheduler_interval_minutes=30, scheduler_offhours_factor=4, scheduler_tag=False, scheduler_batch_size=0)
     monkeypatch.setattr(api_module, "get_settings", lambda: settings)
     with TestClient(api_module.app) as client:
         body = client.get("/scheduler/status").json()
@@ -200,3 +200,32 @@ async def test_outcome_for_errors_partial_saves_shutdown_and_busy():
     assert seen == ["failed", "partial", "stopped", "busy"]
     # ok / partial stay consistent with the outcome for existing readers.
     assert (s.statuses["AAPL"].ok, s.statuses["AAPL"].partial) == (False, False)
+
+
+@pytest.mark.asyncio
+async def test_a_batch_size_refreshes_the_stalest_symbols_and_walks_the_whole_list():
+    calls, ticks = [], iter(range(1000))
+
+    def ingest(symbol, allow_live, tag, fallback, should_stop=None):
+        calls.append(symbol)
+        return result()
+
+    async def no_sleep(_):
+        pass
+
+    # A clock that moves on every reading, so "attempted longest ago" is well defined.
+    now = lambda: datetime(2026, 10, 12, 14, 0, tzinfo=timezone.utc).replace(second=0) + __import__("datetime").timedelta(seconds=next(ticks))  # noqa: E731
+    s = sched.Scheduler(["AAA", "BBB", "CCC", "DDD", "EEE"], ingest_fn=ingest, now_fn=now, sleep_fn=no_sleep, batch_size=2)
+
+    for _ in range(3):
+        await s.run_once()
+
+    assert calls == ["AAA", "BBB", "CCC", "DDD", "EEE", "AAA"]  # 2 + 2 + 2, oldest attempt first
+
+
+@pytest.mark.asyncio
+async def test_without_a_batch_size_every_symbol_runs_every_time():
+    s, calls, _ = make(("AAA", "BBB", "CCC"))
+    await s.run_once()
+    await s.run_once()
+    assert calls == [(x, True, True, False) for x in ["AAA", "BBB", "CCC"] * 2]

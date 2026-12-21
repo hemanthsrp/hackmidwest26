@@ -140,6 +140,9 @@ class Settings(BaseSettings):
     scheduler_interval_minutes: float = 30
     scheduler_offhours_factor: float = 4
     scheduler_tag: bool = True  # run the Bedrock tagging agent on new items
+    # 0: every symbol on every run. N: only the N symbols attempted longest ago, so a long
+    # list is refreshed a slice at a time (SCHEDULER_BATCH_SIZE).
+    scheduler_batch_size: int = Field(default=0, ge=0)
 
     @field_validator("scheduler_interval_minutes", "scheduler_offhours_factor")
     @classmethod

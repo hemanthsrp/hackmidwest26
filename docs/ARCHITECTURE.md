@@ -66,6 +66,6 @@ Models only write text around the result: the explanation, chat answers, and (wh
 ## Known gaps
 
 - The news leg counts only Jev-judged stories (or, with `DECISION_NLP_MODEL`, a local sentiment reader). With Jev off, many stocks rest on insider, price and congressional evidence alone.
-- Coverage is the 10 stocks in `coverage.json`.
+- The scheduled coverage is the 10 stocks in `coverage.json`. Chat also answers about any US-listed stock the SEC lists: a ticker named as `$KO` or in capitals is checked against the SEC's list (scraper `GET /symbols/{symbol}`), ingested on demand (at most 2 per question, `ON_DEMAND_INGESTS_PER_HOUR` across users) and answered from what was stored. One ingest took about 19 s on the local stack. For a longer scheduled list, `SCHEDULER_BATCH_SIZE` refreshes only the stalest N symbols per run.
 - The ingest scheduler is off by default; with it off, evidence goes stale unless ingested by hand.
 - `agentic-search` and `yahoo-finance-mcp` are built but unused.

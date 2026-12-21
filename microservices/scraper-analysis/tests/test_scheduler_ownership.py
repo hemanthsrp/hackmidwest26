@@ -237,7 +237,7 @@ def test_lifespan_wires_the_owner_lock_from_settings(monkeypatch):
     lock = FakeOwnerLock(acquire_result=False)
     settings = SimpleNamespace(enable_scheduler=True, scheduler_symbols="AAPL",
                                scheduler_interval_minutes=30, scheduler_offhours_factor=4,
-                               scheduler_tag=False, database_url="postgresql://u:p@localhost/d")
+                               scheduler_tag=False, scheduler_batch_size=0, database_url="postgresql://u:p@localhost/d")
     monkeypatch.setattr(api_module, "get_settings", lambda: settings)
     monkeypatch.setattr(api_module, "build_owner_lock", lambda s: lock)
     with TestClient(api_module.app) as client:

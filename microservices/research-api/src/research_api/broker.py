@@ -5,12 +5,12 @@ import hashlib
 import secrets
 import os
 import json
-import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode, urlparse
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import httpx
+from .symbols import is_symbol
 
 from . import storage
 
@@ -324,7 +324,7 @@ def refresh_portfolio(user_id: str) -> dict:
     symbols = list(dict.fromkeys(
         str(item.get('symbol') or item.get('ticker') or '').upper()
         for item in position_rows
-        if isinstance(item, dict) and re.fullmatch('[A-Z]{1,5}', str(item.get('symbol') or item.get('ticker') or '').upper())
+        if isinstance(item, dict) and is_symbol(str(item.get('symbol') or item.get('ticker') or '').upper())
     ))
     quote_prices = {}
     if symbols:
@@ -344,7 +344,7 @@ def refresh_portfolio(user_id: str) -> dict:
                 price = float(raw_price)
             except (ValueError, TypeError):
                 continue
-            if re.fullmatch('[A-Z]{1,5}', symbol) and price > 0:
+            if is_symbol(symbol) and price > 0:
                 quote_prices[symbol] = price
     safe_positions = []
     for item in position_rows:
@@ -357,7 +357,7 @@ def refresh_portfolio(user_id: str) -> dict:
             price = float(item.get('current_price', item.get('price', item.get('mark_price', quote_prices.get(symbol, market_value / shares if shares else 0)))))
         except (ValueError, TypeError):
             continue
-        if re.fullmatch('[A-Z]{1,5}', symbol) and shares >= 0 and price >= 0:
+        if is_symbol(symbol) and shares >= 0 and price >= 0:
             safe_positions.append({'symbol': symbol, 'shares': shares, 'price': price})
     total_value = 0
     for portfolio in portfolio_data:

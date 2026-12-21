@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .cache import prune
+from .cache import CACHE_LIMIT, prune
 from .decision import JevDecisionAdapter, JevExplanationAdapter
 from .inference import AkamaiInferenceClient, InferenceConfigurationError, InferenceResponse, InferenceSettings
 from .quant import vol_surface_provider
@@ -83,9 +83,9 @@ def trigger_ingestion(symbol: str, environ: Mapping[str, str] = os.environ) -> N
         raise ProviderUnavailableError("Evidence ingestion did not complete; no assessment was generated.", {"provider": "scraper_analysis"})
 
 
-# shortcut: per-process memory of one float per symbol asked for, no eviction; fine
-# until symbols come from untrusted input at scale, then cap it to the covered set.
-_ingest_until: dict[str, float] = {}
+# Per-process memory of one entry per symbol asked for; bounded because any listed ticker
+# can be asked for (chat, stock page). Values are (deadline, True) so cache.prune applies.
+_ingest_until: dict[str, tuple[float, bool]] = {}
 _ingest_locks: dict[str, threading.Lock] = {}
 _ingest_guard = threading.Lock()
 
@@ -98,11 +98,16 @@ def refresh_once(symbol: str) -> bool:
     ingest ran."""
     with _ingest_guard:
         lock = _ingest_locks.setdefault(symbol, threading.Lock())
+        if len(_ingest_locks) > CACHE_LIMIT:
+            # Locks nobody holds; dropping one at worst lets two callers ingest a symbol once each.
+            for name in [n for n, held in list(_ingest_locks.items()) if n != symbol and not held.locked()]:
+                _ingest_locks.pop(name, None)
     with lock:
-        if time.monotonic() < _ingest_until.get(symbol, 0.0):
+        if time.monotonic() < _ingest_until.get(symbol, (0.0, True))[0]:
             return False
         trigger_ingestion(symbol)
-        _ingest_until[symbol] = time.monotonic() + stored_cache_seconds()
+        _ingest_until[symbol] = (time.monotonic() + stored_cache_seconds(), True)
+        prune(_ingest_until)
         return True
 
 
