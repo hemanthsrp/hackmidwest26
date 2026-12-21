@@ -56,3 +56,27 @@ def test_signals_insufficient_data_by_default(client):
     resp = client.get("/signals", params={"symbol": "AAPL"})
     assert resp.status_code == 200
     assert resp.json()["status"] == "insufficient_data"
+
+
+def test_symbol_lookup_says_whether_the_sec_lists_the_ticker(client, monkeypatch):
+    from scraper_analysis.sources import sec_tickers
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+    table = {"KO": sec_tickers.TickerInfo(cik=21344, title="COCA COLA CO")}
+    monkeypatch.setattr(sec_tickers, "load", lambda _client: table)
+
+    assert client.get("/symbols/ko").json() == {"symbol": "KO", "listed": True, "name": "COCA COLA CO"}
+    assert client.get("/symbols/ZZZZ").json() == {"symbol": "ZZZZ", "listed": False, "name": None}
+    assert client.get("/symbols/not-a-ticker!").json()["listed"] is False
+
+
+def test_symbol_lookup_reports_an_unavailable_sec_list_as_503(client, monkeypatch):
+    from scraper_analysis.sources import sec_tickers
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+
+    def unavailable(_client):
+        raise ValueError("SEC company_tickers.json was malformed")
+
+    monkeypatch.setattr(sec_tickers, "load", unavailable)
+    assert client.get("/symbols/KO").status_code == 503

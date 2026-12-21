@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
@@ -12,7 +13,8 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources.base import SourceUnavailableError, sanitize_error
+from .sources import sec_tickers
+from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
 
 @asynccontextmanager
@@ -26,6 +28,7 @@ async def lifespan(app: FastAPI):
             interval_minutes=settings.scheduler_interval_minutes,
             offhours_factor=settings.scheduler_offhours_factor,
             tag=settings.scheduler_tag,
+            batch_size=settings.scheduler_batch_size,
             # With DATABASE_URL set: a per-run factory of Postgres advisory
             # locks (own connection per run) so only one process/replica can
             # own the scheduler. None = in-process only.
@@ -203,6 +206,22 @@ def get_evidence(
         "status": "ok" if items else "insufficient_data",
         "evidence": [e.model_dump(mode="json") for e in items],
     })
+
+
+@app.get("/symbols/{symbol}")
+def get_symbol(symbol: str) -> dict:
+    """Whether the SEC lists this ticker, with the company's name: how callers tell a real
+    US-listed stock from a word that only looks like a ticker."""
+    try:
+        validated = validate_symbol(symbol)
+    except InvalidSymbolError:
+        return {"symbol": symbol.strip().upper()[:12], "listed": False, "name": None}
+    try:
+        with httpx.Client(headers={"User-Agent": declared_user_agent()}, timeout=10.0) as client:
+            info = sec_tickers.lookup(validated, client)
+    except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
+        raise HTTPException(status_code=503, detail="SEC ticker list unavailable") from exc
+    return {"symbol": validated, "listed": info is not None, "name": info.title if info else None}
 
 
 @app.get("/signals")

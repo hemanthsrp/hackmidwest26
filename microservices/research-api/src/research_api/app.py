@@ -1,6 +1,5 @@
 import logging
 import os
-import re
 import uuid
 from copy import deepcopy
 from time import monotonic
@@ -13,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import assessment, recommendations
 from .cache import prune
+from .symbols import is_symbol
 from .universe import INDUSTRIES
 
 logger = logging.getLogger(__name__)
@@ -211,7 +211,7 @@ def create_research_assessment(
 ) -> dict[str, object]:
     """Return an explicitly labeled deterministic current research snapshot."""
     symbol = request.symbol.strip().upper()
-    if not re.fullmatch(r"[A-Z]{1,5}", symbol):
+    if not is_symbol(symbol):
         return JSONResponse(
             status_code=400,
             content={

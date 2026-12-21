@@ -282,8 +282,10 @@ class Scheduler:
         stagger_seconds: float = STAGGER_SECONDS,
         drain_timeout_seconds: float = DRAIN_TIMEOUT_SECONDS,
         owner_lock=None,
+        batch_size: int = 0,
     ) -> None:
         self.symbols, self.skipped = normalize_symbols(symbols)
+        self.batch_size = max(0, int(batch_size))
         self.interval_minutes = max(positive_finite("interval_minutes", interval_minutes), MIN_INTERVAL_MINUTES)
         self.offhours_factor = max(positive_finite("offhours_factor", offhours_factor), 1.0)
         self.tag = tag
@@ -326,6 +328,15 @@ class Scheduler:
                 if not t.done():
                     t.cancel()
 
+    def _next_batch(self) -> list[str]:
+        """Every symbol, or with a batch size the ones attempted longest ago (never-attempted
+        first, in list order), so repeated runs walk the whole list.
+        shortcut: attempt times are kept in memory, so a restart begins at the top of the
+        list again; keep them in the database if restarts become frequent."""
+        if not self.batch_size or self.batch_size >= len(self.symbols):
+            return self.symbols
+        return sorted(self.symbols, key=lambda s: self.statuses[s].last_run_at or "")[: self.batch_size]
+
     async def run_once(self) -> None:
         run = self._run
         if self._lock.locked():
@@ -333,7 +344,7 @@ class Scheduler:
         async with self._lock:
             completed = True
             try:
-                for i, symbol in enumerate(self.symbols):
+                for i, symbol in enumerate(self._next_batch()):
                     if i:
                         await self._wait(self._stagger)
                     if run.cancel.is_set():
