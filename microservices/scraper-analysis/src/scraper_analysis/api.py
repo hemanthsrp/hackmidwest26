@@ -2,6 +2,7 @@ import math
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime
+from xml.etree import ElementTree
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query
@@ -13,7 +14,7 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources import sec_facts, sec_tickers
+from .sources import sec_facts, sec_funds, sec_tickers
 from .sources.sec_edgar import _pace
 from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
@@ -211,18 +212,21 @@ def get_evidence(
 
 @app.get("/symbols/{symbol}")
 def get_symbol(symbol: str) -> dict:
-    """Whether the SEC lists this ticker, with the company's name: how callers tell a real
-    US-listed stock from a word that only looks like a ticker."""
+    """Whether the SEC lists this ticker (a company, or an ETF or mutual fund), with the company's name:
+    how callers tell a real US-listed security from a word that only looks like a ticker."""
     try:
         validated = validate_symbol(symbol)
     except InvalidSymbolError:
-        return {"symbol": symbol.strip().upper()[:12], "listed": False, "name": None}
+        return {"symbol": symbol.strip().upper()[:12], "listed": False, "name": None, "kind": None}
     try:
         with httpx.Client(headers={"User-Agent": declared_user_agent()}, timeout=10.0) as client:
             info = sec_tickers.lookup(validated, client)
+            # The fund file is only read on a miss, so an outage there cannot break a stock lookup.
+            fund = None if info else sec_funds.lookup(validated, client)
     except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
         raise HTTPException(status_code=503, detail="SEC ticker list unavailable") from exc
-    return {"symbol": validated, "listed": info is not None, "name": info.title if info else None}
+    return {"symbol": validated, "listed": bool(info or fund), "name": info.title if info else None,
+            "kind": "stock" if info else "fund" if fund else None}
 
 
 @app.get("/signals")
@@ -303,16 +307,21 @@ def get_divergence(
 
 @app.get("/fundamentals/{symbol}")
 def get_fundamentals(symbol: str) -> dict:
-    """Key figures the company itself reported to the SEC (revenue, profit, cash flow, balance sheet),
-    with their periods and filings. Nothing is stored: the SEC answers in well under a second."""
+    """Key figures a company reported to the SEC (revenue, profit, cash flow, balance sheet), or for an
+    ETF or mutual fund its net assets and largest holdings, with their periods and filings. Nothing is
+    stored: the SEC answers in about a second."""
     try:
         validated = validate_symbol(symbol)
     except InvalidSymbolError:
         return {"symbol": symbol.strip().upper()[:12], "listed": False, "name": None, "facts": [], "derived": []}
     try:
-        with httpx.Client(headers={"User-Agent": declared_user_agent()}, timeout=20.0,
+        with httpx.Client(headers={"User-Agent": declared_user_agent()}, timeout=30.0,
                           event_hooks={"request": [_pace]}) as client:
             found = sec_facts.fetch(validated, client)
-    except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
+            if found is None or not found["facts"]:  # stocks never pay for the fund lookups
+                fund = sec_funds.fetch(validated, client)
+                if fund is not None and (fund["facts"] or found is None):
+                    found = fund
+    except (httpx.HTTPError, ElementTree.ParseError, ValueError, SourceUnavailableError) as exc:
         raise HTTPException(status_code=503, detail="SEC company facts unavailable") from exc
     return found or {"symbol": validated, "listed": False, "name": None, "facts": [], "derived": []}

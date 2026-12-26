@@ -59,15 +59,31 @@ def test_signals_insufficient_data_by_default(client):
 
 
 def test_symbol_lookup_says_whether_the_sec_lists_the_ticker(client, monkeypatch):
-    from scraper_analysis.sources import sec_tickers
+    from scraper_analysis.sources import sec_funds, sec_tickers
 
     monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
     table = {"KO": sec_tickers.TickerInfo(cik=21344, title="COCA COLA CO")}
     monkeypatch.setattr(sec_tickers, "load", lambda _client: table)
+    monkeypatch.setattr(sec_funds, "load", lambda _client: {"VOO": sec_funds.FundInfo(36405, "S000002839", "C1")})
 
-    assert client.get("/symbols/ko").json() == {"symbol": "KO", "listed": True, "name": "COCA COLA CO"}
-    assert client.get("/symbols/ZZZZ").json() == {"symbol": "ZZZZ", "listed": False, "name": None}
+    assert client.get("/symbols/ko").json() == {"symbol": "KO", "listed": True, "name": "COCA COLA CO", "kind": "stock"}
+    assert client.get("/symbols/voo").json() == {"symbol": "VOO", "listed": True, "name": None, "kind": "fund"}
+    assert client.get("/symbols/ZZZZ").json() == {"symbol": "ZZZZ", "listed": False, "name": None, "kind": None}
     assert client.get("/symbols/not-a-ticker!").json()["listed"] is False
+
+
+def test_a_fund_file_outage_cannot_break_a_stock_lookup(client, monkeypatch):
+    from scraper_analysis.sources import sec_funds, sec_tickers
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+    monkeypatch.setattr(sec_tickers, "load", lambda _client: {"KO": sec_tickers.TickerInfo(cik=21344, title="COCA COLA CO")})
+
+    def down(_client):
+        raise ValueError("SEC company_tickers_mf.json was malformed")
+
+    monkeypatch.setattr(sec_funds, "load", down)
+    assert client.get("/symbols/KO").json()["listed"] is True
+    assert client.get("/symbols/VOO").status_code == 503  # only a word the company file lacks needs the fund file
 
 
 def test_symbol_lookup_reports_an_unavailable_sec_list_as_503(client, monkeypatch):
@@ -83,7 +99,7 @@ def test_symbol_lookup_reports_an_unavailable_sec_list_as_503(client, monkeypatc
 
 
 def test_fundamentals_route_returns_the_reported_figures_and_no_facts_for_unlisted_or_invalid_words(client, monkeypatch):
-    from scraper_analysis.sources import sec_facts, sec_tickers
+    from scraper_analysis.sources import sec_facts, sec_funds, sec_tickers
 
     monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
     info = sec_tickers.TickerInfo(cik=21344, title="COCA COLA CO")
@@ -94,6 +110,7 @@ def test_fundamentals_route_returns_the_reported_figures_and_no_facts_for_unlist
         sec_facts, "fetch",
         lambda symbol, _client: sec_facts.build(symbol, info, document) if symbol == "KO" else None,
     )
+    monkeypatch.setattr(sec_funds, "fetch", lambda symbol, _client: None)
 
     body = client.get("/fundamentals/ko").json()
     assert body["name"] == "COCA COLA CO" and body["facts"][0]["value"] == "$108.00B"
@@ -112,4 +129,42 @@ def test_fundamentals_route_reports_an_unavailable_sec_as_503(client, monkeypatc
 
     monkeypatch.setattr(sec_facts, "fetch", down)
     assert client.get("/fundamentals/KO").status_code == 503
+
+
+def test_fundamentals_route_falls_back_to_fund_holdings_only_when_a_company_has_no_facts(client, monkeypatch):
+    from scraper_analysis.sources import sec_facts, sec_funds, sec_tickers
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+    info = sec_tickers.TickerInfo(cik=884394, title="SPDR S&P 500 ETF TRUST")
+    fund = {"symbol": "SPY", "listed": True, "kind": "fund", "name": info.title, "derived": [],
+            "facts": [{"item": "Number of holdings", "period": "as of 2026-09-30", "value": "504", "form": "NPORT-P"}]}
+    asked = []
+    monkeypatch.setattr(sec_facts, "fetch", lambda symbol, _client: sec_facts.build(symbol, info, {}) if symbol == "SPY" else None)
+    monkeypatch.setattr(sec_funds, "fetch", lambda symbol, _client: asked.append(symbol) or (fund if symbol in ("SPY", "VOO") else None))
+
+    assert client.get("/fundamentals/SPY").json()["kind"] == "fund"  # company file has it, but no facts
+    assert client.get("/fundamentals/VOO").json()["facts"][0]["value"] == "504"  # not in the company file at all
+    assert client.get("/fundamentals/ZZZZ").json()["listed"] is False
+    assert asked == ["SPY", "VOO", "ZZZZ"]
+
+    asked.clear()
+    stock = sec_facts.build("KO", info, {"facts": {"us-gaap": {"Assets": {"units": {"USD": [
+        {"end": "2026-10-02", "val": 1, "form": "10-Q", "filed": "2026-10-28", "accn": "0000021344-26-067844"}]}}}}})
+    monkeypatch.setattr(sec_facts, "fetch", lambda symbol, _client: stock)
+    assert client.get("/fundamentals/KO").json()["kind"] == "stock" and asked == []  # a stock never pays for fund lookups
+
+
+def test_fundamentals_route_reports_a_broken_or_truncated_fund_report_as_503(client, monkeypatch):
+    from xml.etree import ElementTree
+
+    from scraper_analysis.sources import sec_facts, sec_funds
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+    monkeypatch.setattr(sec_facts, "fetch", lambda symbol, _client: None)
+
+    def truncated(symbol, _client):
+        raise ElementTree.ParseError("no element found")
+
+    monkeypatch.setattr(sec_funds, "fetch", truncated)
+    assert client.get("/fundamentals/VOO").status_code == 503
 
