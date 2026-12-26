@@ -14,7 +14,7 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources import sec_facts, sec_funds, sec_tickers
+from .sources import crypto, sec_facts, sec_funds, sec_tickers
 from .sources.sec_edgar import _pace
 from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
@@ -227,6 +227,33 @@ def get_symbol(symbol: str) -> dict:
         raise HTTPException(status_code=503, detail="SEC ticker list unavailable") from exc
     return {"symbol": validated, "listed": bool(info or fund), "name": info.title if info else None,
             "kind": "stock" if info else "fund" if fund else None}
+
+
+def _crypto_client() -> httpx.Client:
+    # No contact address here: the SEC's declared user agent is for the SEC only.
+    return httpx.Client(headers={"User-Agent": "folio-research"}, timeout=15.0)
+
+
+@app.get("/crypto")
+def get_crypto_coins() -> dict:
+    """Name and ticker of the 50 largest coins, so callers can tell which words in a question name one."""
+    try:
+        with _crypto_client() as client:
+            return {"coins": crypto.top(client)}
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Crypto data unavailable") from exc
+
+
+@app.get("/crypto/{symbol}")
+def get_crypto(symbol: str) -> dict:
+    """Live market figures for one coin, in the same shape as /fundamentals."""
+    if not crypto.SYMBOL.fullmatch(symbol):
+        return crypto.build(symbol[:12], None)
+    try:
+        with _crypto_client() as client:
+            return crypto.fetch(symbol, client)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Crypto data unavailable") from exc
 
 
 @app.get("/signals")
