@@ -1,0 +1,77 @@
+"""Chat quotes what a company reported to the SEC, and still answers when that is unavailable."""
+
+import httpx
+import pytest
+
+from research_api import v1
+from test_chat_new_symbols import _chat
+from test_v1 import database, headers  # noqa: F401  (auth helpers and DB fixture)
+
+REPORT = {
+    "symbol": "AAPL", "listed": True, "name": "Apple Inc.", "as_of": "2026-09-26",
+    "facts": [{"item": "Revenue", "period": "year ended 2026-09-26", "value": "$416.16B", "tag": "Revenues", "form": "10-K",
+               "filed": "2026-10-30", "filing_url": "https://www.sec.gov/x"}],
+    "derived": ["Revenue rose 6.4% from the year ended 2025-09-27 to the year ended 2026-09-26"],
+}
+
+
+@pytest.fixture(autouse=True)
+def fresh_state(monkeypatch):
+    v1._fundamentals_cache.clear()
+    v1._listed_cache.clear()
+    monkeypatch.setenv("SCRAPER_API_URL", "http://scraper.test")
+    yield
+    v1._fundamentals_cache.clear()
+
+
+class Scraper:
+    def __init__(self, body=REPORT, fail=False):
+        self.body, self.fail, self.urls = body, fail, []
+
+    def get(self, url, **kwargs):
+        self.urls.append(url)
+        if self.fail:
+            raise httpx.ConnectError("no route")
+        return httpx.Response(200, json=self.body, request=httpx.Request("GET", url))
+
+
+def test_fundamentals_are_trimmed_for_the_model_and_remembered(monkeypatch) -> None:
+    scraper = Scraper()
+    monkeypatch.setattr(v1, "_http", scraper)
+
+    first = v1.fundamentals("AAPL")
+
+    assert first["company"] == "Apple Inc." and first["latest_period_end"] == "2026-09-26"
+    assert first["reported"] == [{"item": "Revenue", "period": "year ended 2026-09-26", "value": "$416.16B",
+                                  "tag": "Revenues", "form": "10-K", "filed": "2026-10-30"}]  # no link: it only costs tokens
+    assert first["worked_out"] == REPORT["derived"]
+    assert v1.fundamentals("AAPL") == first and len(scraper.urls) == 1
+
+
+def test_an_unreachable_scraper_or_a_company_without_facts_gives_none_and_only_the_second_is_remembered(monkeypatch) -> None:
+    down = Scraper(fail=True)
+    monkeypatch.setattr(v1, "_http", down)
+    assert v1.fundamentals("AAPL") is None and v1.fundamentals("AAPL") is None
+    assert len(down.urls) == 2  # retried, not remembered
+
+    empty = Scraper(body={**REPORT, "facts": []})
+    monkeypatch.setattr(v1, "_http", empty)
+    assert v1.fundamentals("SPY") is None and v1.fundamentals("SPY") is None
+    assert len(empty.urls) == 1
+
+
+def test_chat_puts_the_reported_figures_in_the_prompt(monkeypatch) -> None:
+    monkeypatch.setattr(v1, "_http", Scraper())
+
+    prompt = _chat(monkeypatch, "How is AAPL doing?")["messages"][0]["content"]
+
+    assert '"fundamentals"' in prompt and "$416.16B" in prompt and "year ended 2026-09-26" in prompt
+    assert "say a figure is not available rather than estimating it" in prompt
+
+
+def test_chat_still_answers_without_figures_when_the_scraper_is_down(monkeypatch) -> None:
+    monkeypatch.setattr(v1, "_http", Scraper(fail=True))
+
+    prompt = _chat(monkeypatch, "How is AAPL doing?")["messages"][0]["content"]
+
+    assert '"AAPL"' in prompt and '"fundamentals"' not in prompt.split("Context: ", 1)[1]

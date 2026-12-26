@@ -80,3 +80,36 @@ def test_symbol_lookup_reports_an_unavailable_sec_list_as_503(client, monkeypatc
 
     monkeypatch.setattr(sec_tickers, "load", unavailable)
     assert client.get("/symbols/KO").status_code == 503
+
+
+def test_fundamentals_route_returns_the_reported_figures_and_no_facts_for_unlisted_or_invalid_words(client, monkeypatch):
+    from scraper_analysis.sources import sec_facts, sec_tickers
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+    info = sec_tickers.TickerInfo(cik=21344, title="COCA COLA CO")
+    monkeypatch.setattr(sec_tickers, "load", lambda _client: {"KO": info})
+    document = {"facts": {"us-gaap": {"Assets": {"units": {"USD": [
+        {"end": "2026-10-02", "val": 108_000_000_000, "form": "10-Q", "filed": "2026-10-28", "accn": "0000021344-26-067844"}]}}}}}
+    monkeypatch.setattr(
+        sec_facts, "fetch",
+        lambda symbol, _client: sec_facts.build(symbol, info, document) if symbol == "KO" else None,
+    )
+
+    body = client.get("/fundamentals/ko").json()
+    assert body["name"] == "COCA COLA CO" and body["facts"][0]["value"] == "$108.00B"
+    assert client.get("/fundamentals/ZZZZ").json() == {"symbol": "ZZZZ", "listed": False, "name": None, "facts": [], "derived": []}
+    assert client.get("/fundamentals/not-a-ticker!").json()["facts"] == []
+
+
+def test_fundamentals_route_reports_an_unavailable_sec_as_503(client, monkeypatch):
+    import httpx
+    from scraper_analysis.sources import sec_facts
+
+    monkeypatch.setenv("SEC_EDGAR_USER_AGENT", "folio-test test@example.invalid")
+
+    def down(symbol, _client):
+        raise httpx.ConnectError("no route")
+
+    monkeypatch.setattr(sec_facts, "fetch", down)
+    assert client.get("/fundamentals/KO").status_code == 503
+

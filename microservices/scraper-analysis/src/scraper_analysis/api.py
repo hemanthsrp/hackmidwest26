@@ -13,7 +13,8 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources import sec_tickers
+from .sources import sec_facts, sec_tickers
+from .sources.sec_edgar import _pace
 from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
 
@@ -298,3 +299,20 @@ def get_divergence(
                                   as_of=as_of)
     except divergence.FutureAsOfError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/fundamentals/{symbol}")
+def get_fundamentals(symbol: str) -> dict:
+    """Key figures the company itself reported to the SEC (revenue, profit, cash flow, balance sheet),
+    with their periods and filings. Nothing is stored: the SEC answers in well under a second."""
+    try:
+        validated = validate_symbol(symbol)
+    except InvalidSymbolError:
+        return {"symbol": symbol.strip().upper()[:12], "listed": False, "name": None, "facts": [], "derived": []}
+    try:
+        with httpx.Client(headers={"User-Agent": declared_user_agent()}, timeout=20.0,
+                          event_hooks={"request": [_pace]}) as client:
+            found = sec_facts.fetch(validated, client)
+    except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
+        raise HTTPException(status_code=503, detail="SEC company facts unavailable") from exc
+    return found or {"symbol": validated, "listed": False, "name": None, "facts": [], "derived": []}
