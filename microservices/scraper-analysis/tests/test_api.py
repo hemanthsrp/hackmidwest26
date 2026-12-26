@@ -168,3 +168,30 @@ def test_fundamentals_route_reports_a_broken_or_truncated_fund_report_as_503(cli
     monkeypatch.setattr(sec_funds, "fetch", truncated)
     assert client.get("/fundamentals/VOO").status_code == 503
 
+
+
+def test_crypto_routes_list_the_top_coins_and_give_one_coins_figures(client, monkeypatch):
+    from scraper_analysis.sources import crypto
+
+    seen = {}
+    monkeypatch.setattr(crypto, "top", lambda _client: [{"symbol": "BTC", "name": "Bitcoin"}])
+    monkeypatch.setattr(crypto, "fetch", lambda symbol, _client: seen.setdefault("symbol", symbol) and crypto.build(symbol, None))
+
+    assert client.get("/crypto").json() == {"coins": [{"symbol": "BTC", "name": "Bitcoin"}]}
+    assert client.get("/crypto/btc").json()["listed"] is False and seen["symbol"] == "btc"
+    assert client.get("/crypto/not-a-coin!").json()["listed"] is False  # never reaches the provider
+    assert client.get("/crypto/" + "A" * 40).json()["symbol"] == "A" * 12
+
+
+def test_crypto_routes_report_a_provider_outage_as_503(client, monkeypatch):
+    import httpx
+
+    from scraper_analysis.sources import crypto
+
+    def down(*_args):
+        raise httpx.ConnectError("no route")
+
+    monkeypatch.setattr(crypto, "top", down)
+    monkeypatch.setattr(crypto, "fetch", down)
+    assert client.get("/crypto").status_code == 503
+    assert client.get("/crypto/BTC").status_code == 503
