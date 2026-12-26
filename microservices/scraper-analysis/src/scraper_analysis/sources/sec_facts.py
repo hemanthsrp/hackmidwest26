@@ -110,7 +110,7 @@ def build(symbol: str, info: sec_tickers.TickerInfo, data: dict) -> dict:
     """The compact answer for one company from its raw company-facts document."""
     facts_root = data.get("facts") if isinstance(data, dict) else None
     gaap = facts_root.get("us-gaap") if isinstance(facts_root, dict) else None
-    out: dict = {"symbol": symbol, "listed": True, "name": info.title, "facts": [], "derived": []}
+    out: dict = {"symbol": symbol, "listed": True, "kind": "stock", "name": info.title, "facts": [], "derived": []}
     if not isinstance(gaap, dict) or not gaap:
         return out
 

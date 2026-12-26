@@ -75,3 +75,35 @@ def test_chat_still_answers_without_figures_when_the_scraper_is_down(monkeypatch
     prompt = _chat(monkeypatch, "How is AAPL doing?")["messages"][0]["content"]
 
     assert '"AAPL"' in prompt and '"fundamentals"' not in prompt.split("Context: ", 1)[1]
+
+
+FUND = {
+    "symbol": "QQQ", "listed": True, "kind": "fund", "name": "Invesco QQQ Trust, Series 1", "as_of": "2026-09-30",
+    "facts": [{"item": "Largest holding #1", "period": "as of 2026-09-30", "value": "NVIDIA Corp.: 8.35% of net assets",
+               "tag": "pctVal", "form": "NPORT-P", "filed": "2026-11-30"}],
+    "derived": ["The 10 largest holdings are 46.8% of net assets"],
+}
+
+
+def test_a_fund_gets_its_holdings_but_no_stock_style_label(monkeypatch) -> None:
+    monkeypatch.setattr(v1, "_http", Scraper(body=FUND))
+
+    prompt = _chat(monkeypatch, "What does QQQ hold?")["messages"][0]["content"]
+    context = prompt.split("Context: ", 1)[1]
+
+    assert "NVIDIA Corp.: 8.35% of net assets" in context and '"kind": "fund"' in context
+    assert '"assessment"' not in context  # the label rules are written for single stocks
+    assert "can be months old" in prompt and "expense ratio" in prompt
+
+    monkeypatch.setattr(v1, "_http", Scraper())  # a company keeps its label
+    assert '"assessment"' in _chat(monkeypatch, "How is AAPL doing?")["messages"][0]["content"]
+
+
+def test_everyday_words_and_acronyms_that_are_also_fund_tickers_are_never_looked_up(monkeypatch) -> None:
+    words = {"RATE", "INDEX", "FUND", "AT", "HIGH", "TAX", "ESG", "IRS", "HOLD"}
+    asked = []
+    monkeypatch.setattr(v1, "sec_listed", lambda symbol: asked.append(symbol) or symbol in words)
+
+    assert v1.chat_new_symbols("WHAT IS THE RATE ON AN INDEX FUND AT HIGH TAX? ESG IRS HOLD", set()) == []
+    assert not words & set(asked)
+    assert v1.chat_new_symbols("is $at a good one", set()) == ["AT"]  # a dollar sign still names the ticker
