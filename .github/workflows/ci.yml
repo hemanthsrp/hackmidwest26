@@ -227,7 +227,7 @@ jobs:
       # Skipped everywhere else (it needs Postgres): two schedulers must not both ingest.
       - name: Only one process can hold the scheduler lock
         run: |
-          uv pip install --system -c requirements/requirements.txt pytest pytest-asyncio
+          uv pip install --system -c ../../requirements/requirements.txt pytest pytest-asyncio
           python -m pytest -q tests/test_scheduler_ownership.py -k advisory_lock
         working-directory: microservices/scraper-analysis
         env:
