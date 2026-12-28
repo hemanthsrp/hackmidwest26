@@ -3,19 +3,37 @@ import type { ReactNode } from "react";
 // [title](https://…), the only link form chat answers use; the title may hold one pair of brackets.
 const LINK = /^\[((?:[^[\]]|\[[^[\]]*\])+)\]\(http(s?):\/\/([^\s()]+)\)$/;
 
+// The address after "https://", with anything unsafe in a URL escaped; what is already escaped stays as it is.
+function escaped(address: string) {
+  try {
+    return encodeURI(address).replace(/%25/g, "%");
+  } catch {
+    return null; // not valid text
+  }
+}
+
 function inline(text: string): ReactNode[] {
   const parts = text.split(
     /(\[(?:[^[\]]|\[[^[\]]*\])+\]\(https?:\/\/[^\s()]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g,
   );
   return parts.filter(Boolean).map((part, index) => {
     const link = part.match(LINK);
-    if (link)
+    if (link) {
+      const title = link[1].replace(/\*\*|`/g, "");
+      const address = escaped(link[3]);
+      if (address === null) return title;
       return (
         // The scheme is written here, never taken from the text, so no other kind can appear.
-        <a key={index} href={link[2] ? `https://${link[3]}` : `http://${link[3]}`} target="_blank" rel="noopener noreferrer">
-          {link[1].replace(/\*\*|`/g, "")}
+        <a
+          key={index}
+          href={link[2] ? `https://${address}` : `http://${address}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {title}
         </a>
       );
+    }
     if (part.startsWith("**") && part.endsWith("**"))
       return <strong key={index}>{inline(part.slice(2, -2))}</strong>;
     if (part.startsWith("`") && part.endsWith("`"))

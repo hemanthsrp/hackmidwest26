@@ -33,6 +33,15 @@ describe("MarkdownText", () => {
     expect(html).toContain('href="http://news.test/a?b=1"');
   });
 
+  it("escapes unsafe characters in an address and leaves existing escapes alone", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownText content={'[a](https://news.test/A_%28b%29%2525?q=1&r=é"<) [bad](https://news.test/\ud800)'} />,
+    );
+
+    expect(html).toContain('href="https://news.test/A_%28b%29%2525?q=1&amp;r=%C3%A9%22%3C"');
+    expect(html).toMatch(/<\/a> bad<\/p>/);
+  });
+
   it("never turns another kind of address into a link", () => {
     const html = renderToStaticMarkup(
       <MarkdownText content={"[a](javascript:alert) [b](/settings) [c](data:text/html,x)"} />,
