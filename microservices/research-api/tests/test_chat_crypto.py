@@ -211,4 +211,5 @@ def test_a_hosted_stack_without_a_crypto_key_answers_coin_questions_without_figu
         system = sent["messages"][0]["content"]
         assert '"crypto"' not in system
         assert "No stock, sector or coin was recognised" in system  # told there is nothing to answer from
+        assert "do not ask for a ticker" in system  # and not sent off to find a ticker for a coin
     assert not [u for u in scraper.urls if "/crypto/" in u]  # no coin figures were ever asked for
