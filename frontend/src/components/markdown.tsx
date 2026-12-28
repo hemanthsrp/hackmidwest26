@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // [title](https://…), the only link form chat answers use; the title may hold one pair of brackets.
-const LINK = /^\[((?:[^[\]]|\[[^[\]]*\])+)\]\((https?:\/\/[^\s()]+)\)$/;
+const LINK = /^\[((?:[^[\]]|\[[^[\]]*\])+)\]\(http(s?):\/\/([^\s()]+)\)$/;
 
 function inline(text: string): ReactNode[] {
   const parts = text.split(
@@ -11,7 +11,8 @@ function inline(text: string): ReactNode[] {
     const link = part.match(LINK);
     if (link)
       return (
-        <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer">
+        // The scheme is written here, never taken from the text, so no other kind can appear.
+        <a key={index} href={link[2] ? `https://${link[3]}` : `http://${link[3]}`} target="_blank" rel="noopener noreferrer">
           {link[1].replace(/\*\*|`/g, "")}
         </a>
       );

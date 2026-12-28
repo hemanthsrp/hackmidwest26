@@ -27,6 +27,12 @@ describe("MarkdownText", () => {
     expect(html).toMatch(/<strong><a href="https:\/\/www\.sec\.gov\/b"[^>]*>Form 4<\/a><\/strong>/);
   });
 
+  it("keeps an http address as http", () => {
+    const html = renderToStaticMarkup(<MarkdownText content={"[a](http://news.test/a?b=1)"} />);
+
+    expect(html).toContain('href="http://news.test/a?b=1"');
+  });
+
   it("never turns another kind of address into a link", () => {
     const html = renderToStaticMarkup(
       <MarkdownText content={"[a](javascript:alert) [b](/settings) [c](data:text/html,x)"} />,
