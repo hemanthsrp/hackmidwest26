@@ -1,0 +1,14 @@
+# SearXNG for chat's web search (compose.frontend.yml, local closed test). It only answers the scraper
+# on the Compose network: no published port, no accounts, no logging of queries beyond the container log.
+use_default_settings: true
+server:
+  limiter: false          # the scraper is the only client and has its own daily cap
+  public_instance: false
+  image_proxy: false
+search:
+  formats: [html, json]   # json is what the scraper reads
+  safe_search: 1
+  autocomplete: ""
+  default_lang: en
+outgoing:
+  request_timeout: 5.0

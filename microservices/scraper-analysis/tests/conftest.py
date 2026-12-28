@@ -12,3 +12,6 @@ os.environ["SEC_EDGAR_USER_AGENT"] = "folio-tests tests@example.invalid"
 # A developer's own CoinGecko key must never reach a test, and a test that wants one sets it itself.
 os.environ["COINGECKO_API_KEY"] = ""
 os.environ["CRYPTO_REQUIRES_KEY"] = "false"
+# A developer's own web search setup must never reach a test either.
+os.environ["SEARXNG_URL"] = ""
+os.environ["CRAWL4AI_URL"] = ""

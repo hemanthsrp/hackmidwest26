@@ -38,18 +38,23 @@ certifi==2026.11.20
     #   httpcore
     #   httpx
     #   requests
+    #   trafilatura
 cffi==2.1.1
     # via
     #   cryptography
     #   curl-cffi
 charset-normalizer==3.5.3
     # via
+    #   htmldate
     #   pdfminer-six
     #   requests
+    #   trafilatura
 click==8.5.1
     # via uvicorn
 contourpy==1.4.0
     # via matplotlib
+courlan==1.5.0
+    # via trafilatura
 cryptography==50.0.2
     # via
     #   pdfminer-six
@@ -59,6 +64,8 @@ curl-cffi==0.17.0
     # via yfinance
 cycler==0.12.1
     # via matplotlib
+dateparser==1.5.1
+    # via htmldate
 docstring-parser==0.18.0
     # via strands-agents
 fastapi==0.165.2
@@ -73,6 +80,8 @@ h11==0.16.0
     #   httpcore
     #   httpcore2
     #   uvicorn
+htmldate==1.11.0
+    # via trafilatura
 httpcore==1.0.9
     # via httpx
 httpcore2==2.18.0
@@ -113,7 +122,10 @@ jsonschema-specifications==2025.9.1
 kiwisolver==1.5.1
     # via matplotlib
 lxml==6.2.1
-    # via yfinance
+    # via
+    #   htmldate
+    #   trafilatura
+    #   yfinance
 matplotlib==3.11.2
     # via hackmidwest-volatility-surface-builder
 mcp==2.3.0
@@ -234,6 +246,8 @@ pytest-asyncio==1.5.0
 python-dateutil==2.9.0.post0
     # via
     #   botocore
+    #   dateparser
+    #   htmldate
     #   matplotlib
     #   pandas
     #   scraper-analysis
@@ -244,7 +258,9 @@ python-dotenv==1.2.4
 python-multipart==0.0.34
     # via mcp
 pytz==2026.6
-    # via yfinance
+    # via
+    #   dateparser
+    #   yfinance
 pyyaml==6.0.4
     # via
     #   strands-agents
@@ -253,6 +269,8 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
+regex==2026.12.31
+    # via dateparser
 requests==2.34.2
     # via yfinance
 rpds-py==2026.9.1
@@ -290,6 +308,8 @@ strands-agents==1.69.0
     #   yahoo-finance-mcp
 tenacity==9.2.1
     # via typesafe-sdk
+trafilatura==2.4.0
+    # via scraper-analysis
 truststore==0.10.5
     # via
     #   httpcore2
@@ -328,10 +348,15 @@ typing-inspection==0.4.5
     #   pydantic-settings
 tzdata==2026.6
     # via scraper-analysis
+tzlocal==5.4.5
+    # via dateparser
 urllib3==2.8.0
     # via
     #   botocore
+    #   courlan
+    #   htmldate
     #   requests
+    #   trafilatura
 uvicorn==0.55.0
     # via
     #   hackmidwest-volatility-surface-builder

@@ -24,6 +24,26 @@ services:
       interval: 5s
       retries: 10
 
+  # Chat's web search: SearXNG finds pages, Crawl4AI (optional) reads the ones that need JavaScript.
+  # Both are internal-only, and the local stack runs them (compose.frontend.yml); the hosted stack does not.
+  searxng:
+    logging: *logging
+    image: searxng/searxng:2026.12.26-34c191342
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  crawl4ai:
+    logging: *logging
+    image: unclecode/crawl4ai:0.9.7
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      CRAWL4AI_NO_CLOUD_NOTICE: "1"
+
   frontend-migrations:
     logging: *logging
     depends_on:
