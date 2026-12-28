@@ -114,7 +114,7 @@ Every `/v1` route needs `Authorization: Bearer <service assertion>`: a short-liv
 | `GET /v1/home-feed`, `GET /v1/trending?section=` | Feed and trending lists, labelled by the stored-evidence assessment. `section`: `all`, `buy`, `sell` or an industry |
 | `GET /v1/industries`, `GET /v1/industries/{slug}` | Industries and their covered stocks |
 | `GET /v1/stocks/{symbol}`, `GET /v1/stocks/{symbol}/history` | One stock's stored assessment and evidence; its price history |
-| `POST /v1/chat/stream` | Chat answer as server-sent events (used by `/api/chat`). `POST /v1/chat/turn` is an older non-streaming route the UI does not use (issue #55) |
+| `POST /v1/chat/stream` | Chat answer as server-sent events (used by `/api/chat`). `POST /v1/chat/turn` is an older non-streaming route the UI does not use; it treats general questions the same way |
 | `GET`, `PATCH`, `DELETE /v1/chat-memories` | Facts the user asked chat to remember |
 | `GET /v1/portfolio`, `POST /v1/portfolio/refresh` | The cached Robinhood portfolio; refresh it from Robinhood |
 | `GET /v1/broker-connections`, `POST /v1/broker-connections/robinhood/start`, `POST /v1/broker-connections/robinhood/callback`, `DELETE /v1/broker-connections/{id}` | Robinhood connection state, OAuth start and callback, disconnect |
