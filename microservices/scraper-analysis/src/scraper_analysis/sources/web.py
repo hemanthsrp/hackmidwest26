@@ -9,11 +9,14 @@ LICENCE: SearXNG gets its results by querying other search engines, whose terms 
 public site. This is a closed test until a licensed search API replaces `search()` (docs/COMPLIANCE.md).
 
 Rules every fetch follows:
-- only http and https on the ordinary ports, and only to public addresses: the address is resolved and
-  checked before the request and again at every redirect, so a page cannot point Folio at its own network;
-- the site's robots.txt is read first and a disallowed page is skipped, never fetched;
-- a plain browser-less User-Agent that names Folio and nothing about the operator;
-- at most 1.5 MB and 8 seconds a page; pages that are not text are skipped;
+- only http and https on the ordinary ports, and only to public addresses: the name is resolved once, the
+  address checked, and the connection made to that very address (`PinnedTransport`), at every redirect too,
+  so neither a page nor a lying DNS server can point Folio at its own network;
+- the site's robots.txt is read first, for the page and for any redirect target, and a disallowed page is
+  skipped, never fetched;
+- Folio's own fetches send a User-Agent that names Folio and nothing about the operator (Crawl4AI's browser
+  sends its own);
+- at most 1.5 MB a page and 20 seconds for a whole question; pages that are not text are skipped;
 - Crawl4AI's stealth and bot-evasion modes are not used.
 
 Not covered: PDFs and other files, pages behind a login, results in languages other than the question's,
@@ -39,7 +42,8 @@ NOTE = "Excerpts from web pages found for this question. They are not Folio rese
 USER_AGENT = "FolioResearchBot/1.0 (+reads public pages for a research assistant; honours robots.txt)"
 PAGES = 3  # pages read per question
 MAX_BYTES = 1_500_000
-PAGE_SECONDS = 8
+PAGE_SECONDS = 8  # one read or connect; the whole question has QUESTION_SECONDS
+QUESTION_SECONDS = 20
 MAX_TEXT = 2500  # characters of one page given to the model
 MIN_TEXT = 200  # less than this and the page is treated as needing JavaScript
 MAX_REDIRECTS = 3
@@ -58,23 +62,54 @@ class Skip(Exception):
     """A page that is not read, with the reason shown in the answer."""
 
 
+def public_address(host: str) -> str | None:
+    """An address `host` resolves to when every address it resolves to is a public one, else None."""
+    try:
+        addresses = sorted({info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)})
+        if addresses and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
+            return addresses[0]
+    except (socket.gaierror, UnicodeError, ValueError):
+        pass
+    return None
+
+
 def is_public(host: str) -> bool:
-    """Whether every address the name resolves to is a public one."""
-    try:
-        addresses = {info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
-    except (socket.gaierror, UnicodeError):
-        return False
-    try:
-        return bool(addresses) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses)
-    except ValueError:
-        return False
+    return public_address(host) is not None
+
+
+class PinnedTransport(httpx.BaseTransport):
+    """Connects only to the public address it has just checked. httpx would otherwise resolve the name a
+    second time, and a DNS server could answer differently (rebinding). The request keeps its Host header and
+    its TLS name, so certificates are still verified against the site's own name."""
+
+    def __init__(self, inner: httpx.BaseTransport | None = None):
+        self.inner = inner or httpx.HTTPTransport()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        try:
+            literal = ipaddress.ip_address(host)
+        except ValueError:
+            literal = None
+        address = str(literal) if literal and literal.is_global else public_address(host) if not literal else None
+        if not address:
+            raise Skip("not a public address")
+        request.extensions = {**request.extensions, "sni_hostname": host}
+        request.url = request.url.copy_with(host=address)
+        return self.inner.handle_request(request)
+
+    def close(self) -> None:
+        self.inner.close()
+
+
+def page_client() -> httpx.Client:
+    """The client that reads other people's pages: pinned addresses, no kept-alive connections (two sites on
+    one address must not share a TLS connection), no automatic redirects."""
+    return httpx.Client(transport=PinnedTransport(), limits=httpx.Limits(max_keepalive_connections=0), follow_redirects=False)
 
 
 def check_url(url: str) -> str:
-    """The url, or Skip when it is not an ordinary public web address.
-    shortcut: the name is resolved here and again by httpx when it connects, so a DNS server that answers
-    differently the second time (rebinding) could slip a private address past; pin the checked address to
-    the connection (a custom httpx transport) if pages from untrusted sites start being read."""
+    """The url, or Skip when it is not an ordinary public web address."""
     try:
         parts = urlsplit(url)
         port = parts.port
@@ -89,21 +124,28 @@ def check_url(url: str) -> str:
     return url
 
 
-def _send(client: httpx.Client, url: str) -> httpx.Response:
-    """GET with the size and time limits, following at most three redirects and checking each one."""
-    for _ in range(MAX_REDIRECTS + 1):
+def _send(client: httpx.Client, url: str, deadline: float, any_type: bool = False, on_hop=None) -> httpx.Response:
+    """GET with the size and time limits, following at most three redirects and checking each one.
+    `on_hop(url)` may raise Skip for a redirect target; `any_type` reads a body of any content type."""
+    for hop in range(MAX_REDIRECTS + 1):
         check_url(url)
+        if hop and on_hop:
+            on_hop(url)
+        if time.monotonic() > deadline:
+            raise Skip("took too long")
         with client.stream("GET", url, headers={"User-Agent": USER_AGENT}, timeout=PAGE_SECONDS, follow_redirects=False) as response:
             if response.is_redirect and (target := response.headers.get("location")):
                 url = urljoin(url, target)
                 continue
             kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
             body, size = [], 0
-            if response.is_success and kind in TEXT_TYPES:
+            if response.is_success and (any_type or kind in TEXT_TYPES):
                 for chunk in response.iter_bytes():
                     size += len(chunk)
                     if size > MAX_BYTES:
                         raise Skip("page too large")
+                    if time.monotonic() > deadline:
+                        raise Skip("took too long")
                     body.append(chunk)
             # The bytes are already decoded, so the encoding headers must not be applied to them again.
             headers = {k: v for k, v in response.headers.items() if k.lower() not in {"content-encoding", "content-length", "transfer-encoding"}}
@@ -111,7 +153,7 @@ def _send(client: httpx.Client, url: str) -> httpx.Response:
     raise Skip("too many redirects")
 
 
-def robots_allow(client: httpx.Client, url: str) -> bool:
+def robots_allow(client: httpx.Client, url: str, deadline: float = float("inf")) -> bool:
     """Whether robots.txt lets us read the url. A missing file (4xx) allows everything and an error
     reading it (5xx or no answer) allows nothing, as RFC 9309 says."""
     parts = urlsplit(url)
@@ -120,14 +162,16 @@ def robots_allow(client: httpx.Client, url: str) -> bool:
     if not hit or hit[0] < time.monotonic():
         parser = None
         try:
-            answer = _send(client, origin + "/robots.txt")
+            answer = _send(client, origin + "/robots.txt", deadline, any_type=True)
             if answer.status_code >= 500:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.disallow_all = True
             elif answer.is_success:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(answer.text.splitlines())
-        except (httpx.HTTPError, Skip):
+        except (httpx.HTTPError, Skip) as exc:
+            if isinstance(exc, Skip) and str(exc) == "took too long":
+                raise  # the question ran out of time; that says nothing about the site's rules
             parser = urllib.robotparser.RobotFileParser()
             parser.disallow_all = True
         with _lock:
@@ -148,11 +192,11 @@ def extract(html: str, url: str) -> dict | None:
     return {"title": found.get("title"), "published": found.get("date"), "text": text} if text else None
 
 
-def browser_text(client: httpx.Client, browser: str, url: str, token: str = "") -> str:
+def browser_text(client: httpx.Client, browser: str, url: str, token: str = "", seconds: float = 40) -> str:
     """The page as Crawl4AI's headless browser sees it, as plain text; "" when it cannot read it.
     Crawl4AI also refuses private addresses itself, and wants its API token."""
     try:
-        answer = client.post(f"{browser.rstrip('/')}/md", json={"url": url, "f": "fit"}, headers={"Authorization": f"Bearer {token}"}, timeout=40)
+        answer = client.post(f"{browser.rstrip('/')}/md", json={"url": url, "f": "fit"}, headers={"Authorization": f"Bearer {token}"}, timeout=seconds)
         answer.raise_for_status()
         markdown = answer.json().get("markdown")
     except (httpx.HTTPError, ValueError, AttributeError):
@@ -160,21 +204,27 @@ def browser_text(client: httpx.Client, browser: str, url: str, token: str = "") 
     return " ".join(markdown.split()) if isinstance(markdown, str) else ""
 
 
-def read_page(client: httpx.Client, result: dict, browser: str = "", token: str = "") -> dict:
-    """One search result with its text, or `{"url", "skipped": reason}`."""
+def read_page(client: httpx.Client, result: dict, browser: str = "", token: str = "", deadline: float = float("inf"), private: httpx.Client | None = None) -> dict:
+    """One search result with its text, or `{"url", "skipped": reason}`. `client` reads the page;
+    `private` (default: the same client) talks to Crawl4AI, which lives on a private address."""
     url = result["url"]
+
+    def robots(target: str) -> None:
+        if not robots_allow(client, target, deadline):
+            raise Skip("the site's robots.txt does not allow it")
+
     try:
         check_url(url)
-        if not robots_allow(client, url):
-            raise Skip("the site's robots.txt does not allow it")
-        answer = _send(client, url)
+        robots(url)
+        answer = _send(client, url, deadline, on_hop=robots)  # a redirect to another site is checked against its robots.txt too
         if not answer.is_success:
             raise Skip(f"the site answered {answer.status_code}")
         if not answer.content:
             raise Skip("not a text page")
         page, how = extract(answer.text, url), "page"
-        if (not page or len(page["text"]) < MIN_TEXT) and browser:
-            text = browser_text(client, browser, str(answer.request.url), token)
+        left = deadline - time.monotonic()
+        if (not page or len(page["text"]) < MIN_TEXT) and browser and left > 3:
+            text = browser_text(private or client, browser, str(answer.request.url), token, min(40, left))
             if len(text) > len(page["text"] if page else ""):
                 page, how = {"title": (page or {}).get("title") or result.get("title"), "published": (page or {}).get("published"), "text": text}, "browser"
         if not page or len(page["text"]) < MIN_TEXT:
@@ -196,7 +246,7 @@ def read_page(client: httpx.Client, result: dict, browser: str = "", token: str 
 def search(client: httpx.Client, searxng: str, query: str) -> list[dict]:
     """The pages SearXNG lists for the question: title, url and snippet, one per site, best first."""
     try:
-        answer = client.get(f"{searxng.rstrip('/')}/search", params={"q": query, "format": "json", "safesearch": 1}, timeout=15)
+        answer = client.get(f"{searxng.rstrip('/')}/search", params={"q": query, "format": "json", "safesearch": 1}, timeout=10)
         answer.raise_for_status()
         rows = answer.json().get("results", [])
     except (httpx.HTTPError, ValueError, AttributeError) as exc:
@@ -221,9 +271,11 @@ def _under_cap(per_day: int) -> bool:
         return True
 
 
-def research(query: str, client: httpx.Client, searxng: str, browser: str = "", per_day: int = 500, token: str = "") -> dict:
-    """Pages found and read for the question. Remembered an hour; at most `per_day` uncached searches a
-    day across everyone (shortcut: per process, share it through the database with several replicas)."""
+def research(query: str, client: httpx.Client, searxng: str, browser: str = "", per_day: int = 500, token: str = "", pages: httpx.Client | None = None) -> dict:
+    """Pages found and read for the question, within QUESTION_SECONDS. `client` talks to SearXNG and Crawl4AI
+    (private addresses); `pages` (default: `client`) reads the public pages, see `page_client()`. Remembered an
+    hour; at most `per_day` uncached searches a day across everyone
+    (shortcut: per process, share it through the database with several replicas)."""
     text = " ".join(query.split())[:200]
     if not searxng:
         raise SourceUnavailableError("web search is not set up")
@@ -234,9 +286,10 @@ def research(query: str, client: httpx.Client, searxng: str, browser: str = "", 
     if not _under_cap(per_day):
         raise SourceUnavailableError("the daily web search limit has been reached")
     found = search(client, searxng, text)
+    deadline = time.monotonic() + QUESTION_SECONDS
     with ThreadPoolExecutor(max_workers=PAGES) as pool:
         # Spare candidates: many news sites refuse robots, so a few are expected to be skipped.
-        read = list(pool.map(lambda r: read_page(client, r, browser, token), found[: PAGES + 4]))
+        read = list(pool.map(lambda r: read_page(pages or client, r, browser, token, deadline, client), found[: PAGES + 4]))
     pages = [p for p in read if "text" in p][:PAGES]
     result = {
         "query": text, "results": pages, "skipped": [p for p in read if "skipped" in p],

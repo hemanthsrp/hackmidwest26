@@ -263,8 +263,8 @@ def web_search(q: str = Query(..., min_length=3, max_length=200)) -> dict:
     if not settings.searxng_url:
         raise HTTPException(status_code=404, detail="Web search is switched off")
     try:
-        with httpx.Client() as client:
-            return web.research(q, client, settings.searxng_url, settings.crawl4ai_url, settings.web_searches_per_day, settings.crawl4ai_api_token or "")
+        with httpx.Client() as client, web.page_client() as pages:
+            return web.research(q, client, settings.searxng_url, settings.crawl4ai_url, settings.web_searches_per_day, settings.crawl4ai_api_token or "", pages)
     except SourceUnavailableError as exc:
         raise HTTPException(status_code=503, detail=sanitize_error(exc)) from exc
 

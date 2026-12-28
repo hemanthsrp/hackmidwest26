@@ -205,3 +205,74 @@ def test_the_route_is_off_until_searxng_is_set_and_reports_an_outage_as_503(monk
     monkeypatch.setattr(web, "research", lambda *a, **k: (_ for _ in ()).throw(SourceUnavailableError("down at http://x?api_key=abc")))
     down = client.get("/web-search?q=rate+decision")
     assert down.status_code == 503 and "abc" not in down.text
+
+
+def test_robots_txt_is_honoured_whatever_content_type_it_is_served_with() -> None:
+    odd = httpx.Response(200, content=b"User-agent: *\nDisallow: /a", headers={"content-type": "application/octet-stream"})
+    client = site({"https://news.test/a": ARTICLE}, robots={"news.test": odd})
+
+    result = run(client)
+
+    assert result["results"] == [] and result["skipped"][0]["skipped"] == "the site's robots.txt does not allow it"
+    assert "https://news.test/a" not in client.seen
+
+
+def test_a_redirect_to_another_site_is_checked_against_that_sites_robots_txt() -> None:
+    hop = httpx.Response(302, headers={"location": "https://other.test/private/article"})
+    client = site({"https://news.test/a": hop, "https://other.test/private/article": ARTICLE}, robots={"other.test": "User-agent: *\nDisallow: /private"})
+
+    result = run(client)
+
+    assert result["results"] == [] and result["skipped"][0]["skipped"] == "the site's robots.txt does not allow it"
+    assert "https://other.test/private/article" not in client.seen
+
+
+def test_a_question_has_one_deadline_and_nothing_is_fetched_after_it(monkeypatch) -> None:
+    monkeypatch.setattr(web, "QUESTION_SECONDS", -1)
+    client = site({"https://news.test/a": ARTICLE})
+
+    result = run(client)
+
+    assert result["results"] == [] and {s["skipped"] for s in result["skipped"]} == {"took too long"}
+    assert "https://news.test/a" not in client.seen
+
+
+def test_a_page_that_drips_in_past_the_deadline_is_dropped(monkeypatch) -> None:
+    clock = iter([0.0, 99.0])  # on time at the request, late at the first chunk
+    monkeypatch.setattr(web.time, "monotonic", lambda: next(clock, 99.0))
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"x" * 10, headers={"content-type": "text/html"})))
+
+    with pytest.raises(web.Skip, match="took too long"):
+        web._send(client, "https://news.test/a", deadline=10.0)
+
+
+def test_the_connection_goes_to_the_address_that_was_checked_with_the_sites_own_name(monkeypatch) -> None:
+    seen = []
+
+    class Inner(httpx.BaseTransport):
+        def handle_request(self, request):
+            seen.append((request.url.host, request.headers["host"], request.extensions["sni_hostname"]))
+            return httpx.Response(200, request=request)
+
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda host, *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))])
+    client = httpx.Client(transport=web.PinnedTransport(Inner()))
+
+    client.get("https://news.test/a")
+
+    assert seen == [("93.184.216.34", "news.test", "news.test")]  # connect to the address, but speak as the site
+
+
+def test_the_pinned_transport_refuses_private_names_and_literals(monkeypatch) -> None:
+    class Inner(httpx.BaseTransport):
+        def handle_request(self, request):
+            raise AssertionError("connected to a private address")
+
+    client = httpx.Client(transport=web.PinnedTransport(Inner()))
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda host, *a, **k: [(2, 1, 6, "", ("10.0.0.5", 0))])
+    for url in ("https://rebound.test/a", "http://127.0.0.1/a", "http://[::1]/a", "http://169.254.169.254/latest"):
+        with pytest.raises(web.Skip, match="not a public address"):
+            client.get(url)
+
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda host, *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0)), (2, 1, 6, "", ("10.0.0.5", 0))])
+    with pytest.raises(web.Skip):  # one private answer among public ones is enough to refuse
+        client.get("https://mixed.test/a")
