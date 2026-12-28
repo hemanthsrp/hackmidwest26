@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # Yahoo Finance quotes for stocks on any exchange: unofficial data, for closed testing (docs/COMPLIANCE.md).
     # False switches the quote routes off. Nothing else here reads it.
     yahoo_quotes_enabled: bool = True
+    # Web search for chat questions Folio's data cannot answer (sources/web.py). Blank searxng_url
+    # switches it off; blank crawl4ai_url means pages that need JavaScript are skipped. A closed test.
+    searxng_url: str = ""
+    crawl4ai_url: str = ""
+    crawl4ai_api_token: str | None = None
+    web_searches_per_day: int = 500
     # Exa is an optional, bounded article-research provider. Its key is read
     # only by the agentic-search package from EXA_API_KEY; this flag prevents
     # accidental provider calls in environments that merely carry a key.

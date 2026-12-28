@@ -28,6 +28,7 @@ _SECRET_PARAM_RE = re.compile(
 _SECRET_SETTINGS = (
     "news_api_key",
     "coingecko_api_key",
+    "crawl4ai_api_token",
     "noaa_cdo_token",
     "akamai_inference_api_key",
     "aws_access_key_id",

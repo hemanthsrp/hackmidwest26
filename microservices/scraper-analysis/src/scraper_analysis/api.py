@@ -14,7 +14,7 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources import crypto, quotes, sec_facts, sec_funds, sec_tickers
+from .sources import crypto, quotes, sec_facts, sec_funds, sec_tickers, web
 from .sources.sec_edgar import _pace
 from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
@@ -254,6 +254,19 @@ def get_crypto(symbol: str) -> dict:
             return crypto.fetch(symbol, client)
     except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
         raise HTTPException(status_code=503, detail="Crypto data unavailable") from exc
+
+
+@app.get("/web-search")
+def web_search(q: str = Query(..., min_length=3, max_length=200)) -> dict:
+    """Web pages found and read for a question, as excerpts with their sources (closed test; sources/web.py)."""
+    settings = get_settings()
+    if not settings.searxng_url:
+        raise HTTPException(status_code=404, detail="Web search is switched off")
+    try:
+        with httpx.Client() as client, web.page_client() as pages:
+            return web.research(q, client, settings.searxng_url, settings.crawl4ai_url, settings.web_searches_per_day, settings.crawl4ai_api_token or "", pages)
+    except SourceUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=sanitize_error(exc)) from exc
 
 
 @app.get("/signals")

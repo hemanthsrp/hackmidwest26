@@ -42,6 +42,27 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://folio:localdev@database:5432/folio
+      # Chat's web search (blank turns it off); the browser is optional (see crawl4ai below).
+      SEARXNG_URL: http://searxng:8080
+      CRAWL4AI_URL: ${CRAWL4AI_URL:-http://crawl4ai:11235}  # unreachable unless started with --profile browser
+      WEB_SEARCHES_PER_DAY: ${WEB_SEARCHES_PER_DAY:-500}
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-localdev-crawl4ai}
+
+  # Web search for chat (closed test, docs/COMPLIANCE.md). Internal only; no published port.
+  searxng:
+    extends: { file: compose.base.yml, service: searxng }
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml
+    environment:
+      SEARXNG_SECRET: localdev-searxng-not-a-secret
+
+  # Headless browser that reads pages needing JavaScript. A big image (about 8 GB), so it only starts with
+  # `--profile browser`; without it the scraper cannot reach it and skips pages that need JavaScript.
+  crawl4ai:
+    extends: { file: compose.base.yml, service: crawl4ai }
+    profiles: ["browser"]
+    environment:
+      CRAWL4AI_API_TOKEN: ${CRAWL4AI_API_TOKEN:-localdev-crawl4ai}
 
   volatility:
     extends: { file: compose.base.yml, service: volatility }
