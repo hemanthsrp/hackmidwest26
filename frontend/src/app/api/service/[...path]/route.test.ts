@@ -25,4 +25,17 @@ describe("service proxy", () => {
     expect(rateLimit).toHaveBeenCalledWith("service:user-1", 120, 60);
     expect(service).not.toHaveBeenCalled();
   });
+
+  it("passes quotes and charts for any exchange's ticker, and nothing that is not a ticker", async () => {
+    auth.mockResolvedValue({ user: { id: "user-1" } });
+    rateLimit.mockResolvedValue(true);
+    service.mockImplementation(async () => new Response("{}", { status: 200 })); // a body can be read once
+    const call = (path: string[]) =>
+      GET(new Request(`http://localhost:3000/api/service/${path.join("/")}`), { params: Promise.resolve({ path }) });
+
+    for (const path of [["quotes", "7203.T"], ["quotes", "search"], ["stocks", "MC.PA", "history"], ["stocks", "AAPL"]])
+      expect((await call(path)).status, path.join("/")).toBe(200);
+    for (const path of [["quotes", "../x"], ["quotes", "a_b"], ["stocks", "7203.T"], ["quotes", "7203.T", "extra"]])
+      expect((await call(path)).status, path.join("/")).toBe(404);
+  });
 });

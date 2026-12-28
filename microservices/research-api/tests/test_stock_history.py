@@ -52,7 +52,10 @@ def test_requires_a_service_assertion(database):
 def test_rejects_bad_symbol_and_range(monkeypatch, database):
     monkeypatch.setenv('SCRAPER_API_URL', 'http://scraper')
     client = TestClient(app)
-    assert client.get('/v1/stocks/TOOLONGSYM/history', headers=headers()).status_code == 400
+    # Any exchange's ticker has a chart now (7203.T, MC.PA), so the bad ones are the not-a-ticker kind.
+    assert client.get('/v1/stocks/TOO.LONGSUFFIX/history', headers=headers()).status_code == 400
+    assert client.get('/v1/stocks/A_B/history', headers=headers()).status_code == 400
+    assert client.get('/v1/stocks/WAYTOOLONGSYMBOL/history', headers=headers()).status_code == 400
     assert client.get('/v1/stocks/AAPL/history?range=5Y', headers=headers()).status_code == 400
 
 
@@ -70,3 +73,14 @@ def test_never_fabricates_when_the_source_fails(monkeypatch, database, response)
 def test_fails_closed_without_a_configured_source(monkeypatch, database):
     monkeypatch.delenv('SCRAPER_API_URL', raising=False)
     assert TestClient(app).get('/v1/stocks/AAPL/history', headers=headers()).status_code == 503
+
+
+def test_any_exchanges_ticker_has_a_chart_and_the_currency_comes_through(monkeypatch, database):
+    monkeypatch.setenv('SCRAPER_API_URL', 'http://scraper')
+    response = scraper_history([{'t': '2026-12-24T04:00:00Z', 'close': 50.0}, {'t': '2026-12-25T04:00:00Z', 'close': 51.11}])
+    response = httpx.Response(200, json={**response.json(), 'currency': 'GBP'}, request=response.request)
+    fake = FakeScraper(response)
+    monkeypatch.setattr(v1.httpx, 'Client', fake)
+    body = TestClient(app).get('/v1/stocks/ulvr.l/history?range=1M', headers=headers()).json()
+    assert fake.calls == [('http://scraper/price-history', {'symbol': 'ULVR.L', 'range': '1M'})]
+    assert body['data']['currency'] == 'GBP'

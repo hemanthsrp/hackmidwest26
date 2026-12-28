@@ -75,3 +75,28 @@ def test_endpoint_validates_symbol_and_range():
     client = TestClient(app)
     assert client.get("/price-history", params={"symbol": "NOT A SYMBOL!"}).status_code == 400
     assert client.get("/price-history", params={"symbol": "AAPL", "range": "5Y"}).status_code == 400
+
+
+def test_fetch_reports_the_currency_and_shows_london_pence_in_pounds(monkeypatch):
+    def with_currency(frame, currency):
+        class _Ticker:
+            history_metadata = {"currency": currency}
+
+            def __init__(self, symbol):
+                pass
+
+            def history(self, **kwargs):
+                return frame
+
+        return _Ticker
+
+    monkeypatch.setattr(price_history.yf, "Ticker", with_currency(_frame([5000.0, 5111.0]), "GBp"))
+    points, currency = price_history.fetch("ULVR.L", "1W")
+    assert currency == "GBP" and [p["close"] for p in points] == [50.0, 51.11]
+
+    monkeypatch.setattr(price_history.yf, "Ticker", with_currency(_frame([3540.0, 3541.0]), "JPY"))
+    points, currency = price_history.fetch("7203.T", "1W")
+    assert currency == "JPY" and [p["close"] for p in points] == [3540.0, 3541.0]
+
+    monkeypatch.setattr(price_history.yf, "Ticker", _ticker(_frame([100.0, 101.0])))  # no metadata: US dollars
+    assert price_history.fetch("AAPL", "1W")[1] == "USD"

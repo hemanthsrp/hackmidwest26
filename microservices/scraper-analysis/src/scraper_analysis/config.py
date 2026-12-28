@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # for local development only; the hosted stack sets crypto_requires_key so it never does that.
     coingecko_api_key: str | None = None
     crypto_requires_key: bool = False
+    # Yahoo Finance quotes for stocks on any exchange: unofficial data, for closed testing (docs/COMPLIANCE.md).
+    # False switches the quote routes off. Nothing else here reads it.
+    yahoo_quotes_enabled: bool = True
     # Exa is an optional, bounded article-research provider. Its key is read
     # only by the agentic-search package from EXA_API_KEY; this flag prevents
     # accidental provider calls in environments that merely carry a key.
