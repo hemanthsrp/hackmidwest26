@@ -9,3 +9,6 @@ first builds (and caches) the settings, which is why it lives at import time.
 import os
 
 os.environ["SEC_EDGAR_USER_AGENT"] = "folio-tests tests@example.invalid"
+# A developer's own CoinGecko key must never reach a test, and a test that wants one sets it itself.
+os.environ["COINGECKO_API_KEY"] = ""
+os.environ["CRYPTO_REQUIRES_KEY"] = "false"
