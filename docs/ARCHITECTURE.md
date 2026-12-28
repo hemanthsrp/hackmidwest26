@@ -39,7 +39,7 @@ flowchart LR
 
 **Ingest.** scraper-analysis normalizes and de-duplicates records from the sources, keeps only new ones and stores them in `evidence` and `signals`. It runs on demand (`POST /ingest/run`, `scripts/ingest-local-live.sh`) or on a schedule when `ENABLE_SCHEDULER=true`.
 
-**Chat.** The frontend streams `/v1/chat/stream`. research-api picks the stocks the question is about, attaches their stored assessments and evidence, and calls the configured chat model (`OPENAI_BASE_URL`, `CHAT_MODEL`; locally, Ollama). Without a model configured, chat reports that inference is unavailable.
+**Chat.** The frontend streams `/v1/chat/stream`. research-api picks the stocks the question is about, attaches their stored assessments and evidence, and calls the configured chat model (`OPENAI_BASE_URL`, `CHAT_MODEL`; locally, Ollama). Each evidence record is sent with its source URL, and `chat_links.py` removes any other URL from the answer before it reaches the user, so an answer can only link to the evidence it was given. Without a model configured, chat reports that inference is unavailable.
 
 **Robinhood** (off unless `ROBINHOOD_MCP_ENABLED`; always off on a hosted deploy). OAuth with PKCE through Robinhood's own consent screen, then read-only MCP tools for accounts and positions. The token is encrypted per user. Disconnecting deletes the token and the cached portfolio.
 

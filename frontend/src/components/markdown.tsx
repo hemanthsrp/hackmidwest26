@@ -1,14 +1,26 @@
 import type { ReactNode } from "react";
 
+// [title](https://…), the only link form chat answers use; the title may hold one pair of brackets.
+const LINK = /^\[((?:[^[\]]|\[[^[\]]*\])+)\]\((https?:\/\/[^\s()]+)\)$/;
+
 function inline(text: string): ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  const parts = text.split(
+    /(\[(?:[^[\]]|\[[^[\]]*\])+\]\(https?:\/\/[^\s()]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g,
+  );
   return parts.filter(Boolean).map((part, index) => {
+    const link = part.match(LINK);
+    if (link)
+      return (
+        <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer">
+          {link[1].replace(/\*\*|`/g, "")}
+        </a>
+      );
     if (part.startsWith("**") && part.endsWith("**"))
-      return <strong key={index}>{part.slice(2, -2)}</strong>;
+      return <strong key={index}>{inline(part.slice(2, -2))}</strong>;
     if (part.startsWith("`") && part.endsWith("`"))
       return <code key={index}>{part.slice(1, -1)}</code>;
     if (part.startsWith("*") && part.endsWith("*"))
-      return <em key={index}>{part.slice(1, -1)}</em>;
+      return <em key={index}>{inline(part.slice(1, -1))}</em>;
     return part;
   });
 }

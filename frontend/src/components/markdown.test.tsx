@@ -13,4 +13,25 @@ describe("MarkdownText", () => {
     expect(html).toContain("<ul>");
     expect(html).not.toContain("**NVDA**");
   });
+
+  it("renders a source link, also inside bold text or with brackets in its title", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownText
+        content={"See [Apple files [8-K]](https://www.sec.gov/a) and **[Form 4](https://www.sec.gov/b)**."}
+      />,
+    );
+
+    expect(html).toContain(
+      '<a href="https://www.sec.gov/a" target="_blank" rel="noopener noreferrer">Apple files [8-K]</a>',
+    );
+    expect(html).toMatch(/<strong><a href="https:\/\/www\.sec\.gov\/b"[^>]*>Form 4<\/a><\/strong>/);
+  });
+
+  it("never turns another kind of address into a link", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownText content={"[a](javascript:alert) [b](/settings) [c](data:text/html,x)"} />,
+    );
+
+    expect(html).not.toContain("<a");
+  });
 });
