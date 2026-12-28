@@ -2,6 +2,8 @@
 -- Run once against the provisioned cluster (psql "$DATABASE_URL" -f schema.sql).
 
 CREATE EXTENSION IF NOT EXISTS vector;
+-- A newer server image does not upgrade an existing database's extension by itself.
+ALTER EXTENSION vector UPDATE;
 
 CREATE TABLE IF NOT EXISTS evidence (
     id              UUID PRIMARY KEY,
