@@ -27,8 +27,8 @@ PAGES = {
 class Net:
     """The scraper's web-search route and the model's routing call."""
 
-    def __init__(self, route="fed rate decision", search=PAGES, search_status=200, fail=False):
-        self.route, self.search, self.search_status, self.fail, self.calls = route, search, search_status, fail, []
+    def __init__(self, route="fed rate decision", search=PAGES, search_status=200, fail=False, rewrite="SAME"):
+        self.route, self.search, self.search_status, self.fail, self.rewrite, self.calls = route, search, search_status, fail, rewrite, []
 
     def get(self, url, **kwargs):
         self.calls.append(("get", url, kwargs.get("params")))
@@ -38,7 +38,8 @@ class Net:
 
     def post(self, url, **kwargs):
         self.calls.append(("post", url, kwargs["json"]))
-        reply = {"choices": [{"message": {"content": self.route.format(n=len(self.calls))}}]}  # "{n}" makes each query new
+        said = self.rewrite if kwargs["json"]["messages"][0]["content"].startswith(v1._FOLLOW_UP) else self.route.format(n=len(self.calls))  # "{n}" makes each query new
+        reply = {"choices": [{"message": {"content": said}}]}
         return httpx.Response(200, json=reply, request=httpx.Request("POST", url))
 
 
@@ -53,7 +54,7 @@ def fresh(monkeypatch):
     v1._web_cache.clear(), v1._web_users.clear()
 
 
-def chat(monkeypatch, message, reply="ok"):
+def chat(monkeypatch, message, reply="ok", context=()):
     sent = {}
 
     class Stream:
@@ -69,7 +70,7 @@ def chat(monkeypatch, message, reply="ok"):
             return iter(["data: " + json.dumps({"choices": [{"delta": {"content": reply}}]}), "data: [DONE]"])
 
     monkeypatch.setattr(v1.httpx, "stream", lambda method, url, **kw: sent.update(kw["json"]) or Stream())
-    response = TestClient(app).post("/v1/chat/stream", headers=headers(), json={"message": message, "preferences": {}})
+    response = TestClient(app).post("/v1/chat/stream", headers=headers(), json={"message": message, "context": list(context), "preferences": {}})
     assert response.status_code == 200
     return sent, response.text
 
@@ -113,7 +114,7 @@ def test_the_page_sends_the_current_question_inside_the_context_and_it_still_sea
     question = "What did the Fed decide this week?"
     TestClient(app).post("/v1/chat/stream", headers=headers(), json={"message": question, "context": [{"role": "user", "content": question}], "preferences": {}})
 
-    router = [c for c in net.calls if c[0] == "post"][0][2]["messages"][0]["content"]
+    router = [c[2]["messages"][0]["content"] for c in net.calls if c[0] == "post" and c[2]["messages"][0]["content"].startswith(v1._WEB_ROUTER)][0]
     assert router.count(question) == 1 and '"earlier": []' in router
     assert any(c[1].endswith("/web-search") for c in net.calls)
 
@@ -201,7 +202,7 @@ def test_the_router_sees_the_earlier_questions_and_is_told_to_say_no_to_a_vague_
         "context": [{"role": "user", "content": "How is the airline sector doing?"}, {"role": "assistant", "content": "Mixed."}],
         "preferences": {},
     })
-    prompt = [c for c in net.calls if c[0] == "post"][0][2]["messages"][0]["content"]
+    prompt = [c[2]["messages"][0]["content"] for c in net.calls if c[0] == "post" and c[2]["messages"][0]["content"].startswith(v1._WEB_ROUTER)][0]
 
     assert "How is the airline sector doing?" in prompt and "why did it fall this week?" in prompt
     assert "reply with only NO" in prompt
