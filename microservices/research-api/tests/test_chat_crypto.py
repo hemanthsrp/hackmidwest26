@@ -195,3 +195,20 @@ def test_the_credit_for_the_data_provider_is_sent_with_the_answer_not_left_to_th
 
     assert done("What is BTC at?")["sources"] == ["CoinGecko"]
     assert done("How is AAPL doing?")["sources"] == []  # no coin, no credit
+
+
+def test_a_hosted_stack_without_a_crypto_key_answers_coin_questions_without_figures_or_credit(monkeypatch) -> None:
+    class NoKey(Scraper):
+        def get(self, url, **kwargs):  # what the scraper returns when CRYPTO_REQUIRES_KEY is set and no key is
+            self.urls.append(url)
+            return httpx.Response(503, json={"detail": "Crypto data unavailable"}, request=httpx.Request("GET", url))
+
+    scraper = NoKey()
+    monkeypatch.setattr(v1, "_http", scraper)
+
+    for message in ("What is the price of Bitcoin?", "How is $sol doing?"):
+        sent = _chat(monkeypatch, message)
+        system = sent["messages"][0]["content"]
+        assert '"crypto"' not in system
+        assert "No stock, sector or coin was recognised" in system  # told there is nothing to answer from
+    assert not [u for u in scraper.urls if "/crypto/" in u]  # no coin figures were ever asked for
