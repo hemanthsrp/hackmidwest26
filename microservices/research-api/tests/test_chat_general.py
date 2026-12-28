@@ -73,6 +73,33 @@ def test_a_general_question_with_no_holdings_is_answered_by_the_model(model, rou
     assert messages[-1] == {"role": "user", "content": QUESTION}
 
 
+@pytest.mark.parametrize("route", ["stream", "turn"])
+def test_a_link_the_model_adds_to_a_general_answer_is_removed(monkeypatch, model, route) -> None:
+    monkeypatch.setattr(v1.httpx, "stream", lambda *args, **kwargs: Linked())
+    monkeypatch.setattr(v1, "AkamaiInferenceClient", lambda *args: Linked())
+
+    assert _ask(route, QUESTION) == ("See SEC guide.", [])
+
+
+class Linked:
+    """A model that invents a link, on either route."""
+
+    is_success = True
+    answer = "See [SEC guide](https://example.com/fees)."
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def iter_lines(self):
+        return iter(["data: " + json.dumps({"choices": [{"delta": {"content": self.answer}}]}), "data: [DONE]"])
+
+    def chat_completion(self, messages):
+        return {"choices": [{"message": {"content": self.answer}}]}
+
+
 def test_a_follow_up_that_names_nothing_keeps_the_conversation(model) -> None:
     earlier = [{"role": "user", "content": QUESTION}, {"role": "assistant", "content": "A yearly fee."}]
 
