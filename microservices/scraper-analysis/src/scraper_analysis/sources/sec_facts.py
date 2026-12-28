@@ -10,8 +10,14 @@ Companies tag the same line differently and switch tags over time, so each line 
 tags to try and the one reported most recently wins. A line the company stopped reporting
 (its newest period far behind the company's latest) is left out rather than shown as current.
 
-Not covered: foreign filers using IFRS (20-F/40-F), most funds, and anything without XBRL.
-Those come back with no facts.
+Foreign companies that file with the SEC (ADRs and other 20-F/40-F filers: Taiwan Semiconductor,
+Novo Nordisk, SAP, Toyota, Shell, Royal Bank of Canada...) are read the same way from their
+annual report, under either the US or the IFRS tag set. Their figures stay in the currency they
+report in (TWD, DKK, EUR, JPY...), named in each value: nothing here converts currency.
+
+Not covered: companies that are not SEC filers (listed only on a foreign exchange), most funds,
+and anything without XBRL. Those come back with no facts. Foreign filers' interim (6-K) figures
+are not read: only their annual reports.
 """
 
 from datetime import date
@@ -23,26 +29,35 @@ from . import sec_tickers
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 FILING_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{nodash}/{accn}-index.htm"
 
-# (label, tags to try, unit). Flows span a period; the balance lines are a point in time.
+# (label, tags to try, "money" or "per share"). The US-GAAP names come first, then the IFRS ones
+# foreign filers use; neither set holds the other's names. Flows span a period; the balance lines
+# are a point in time.
 FLOWS = (
     ("Revenue", ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
-                 "RevenueFromContractWithCustomerIncludingAssessedTax"), "USD"),
-    ("Gross profit", ("GrossProfit",), "USD"),
-    ("Operating income", ("OperatingIncomeLoss",), "USD"),
-    ("Net income", ("NetIncomeLoss", "ProfitLoss"), "USD"),
-    ("Diluted EPS", ("EarningsPerShareDiluted",), "USD/shares"),
+                 "RevenueFromContractWithCustomerIncludingAssessedTax", "Revenue",
+                 "RevenueFromContractsWithCustomers"), "money"),
+    ("Gross profit", ("GrossProfit",), "money"),
+    ("Operating income", ("OperatingIncomeLoss", "ProfitLossFromOperatingActivities"), "money"),
+    ("Net income", ("NetIncomeLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLoss"), "money"),
+    ("Diluted EPS", ("EarningsPerShareDiluted", "DilutedEarningsLossPerShare"), "per share"),
     # 10-Q cash flows are year-to-date, never a single quarter, so this line has no quarter.
-    ("Operating cash flow", ("NetCashProvidedByUsedInOperatingActivities",), "USD"),
+    ("Operating cash flow", ("NetCashProvidedByUsedInOperatingActivities",
+                             "CashFlowsFromUsedInOperatingActivities"), "money"),
 )
 BALANCE = (
     ("Total assets", ("Assets",)),
     ("Total liabilities", ("Liabilities",)),
     ("Shareholders' equity", ("StockholdersEquity",
-                              "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")),
+                              "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+                              "EquityAttributableToOwnersOfParent", "Equity")),
     ("Cash and equivalents", ("CashAndCashEquivalentsAtCarryingValue",
-                              "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")),
-    ("Long-term debt", ("LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations")),
+                              "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                              "CashAndCashEquivalents")),
+    ("Long-term debt", ("LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations",
+                        "LongtermBorrowings")),
 )
+TAXONOMIES = ("us-gaap", "ifrs-full")
+ANNUAL_FORMS = ("10-", "20-F", "40-F")  # as a prefix, so amendments (10-K/A, 20-F/A) count
 YEAR, QUARTER, POINT = (350, 380), (80, 100), None  # period lengths in days
 # How far behind the company's newest figure a line may be and still count as current.
 MAX_LAG_DAYS = {"year": 460, "quarter": 100, "point": 100}
@@ -52,20 +67,33 @@ def _day(value) -> date:
     return date.fromisoformat(value)
 
 
-def _series(gaap: dict, tags: tuple, unit: str, span) -> list[dict]:
+def _currency(taxonomies: list[dict]) -> str:
+    """The currency a company reports in: the one with most rows. Some foreign filers also give
+    a few convenience translations into dollars, which are far fewer."""
+    counts: dict[str, int] = {}
+    for taxonomy in taxonomies:
+        for body in taxonomy.values():
+            for unit, rows in (body.get("units") or {}).items() if isinstance(body, dict) else ():
+                if len(unit) == 3 and unit.isalpha() and unit.isupper() and isinstance(rows, list):
+                    counts[unit] = counts.get(unit, 0) + len(rows)
+    return max(counts, key=lambda unit: (counts[unit], unit == "USD")) if counts else "USD"
+
+
+def _series(taxonomies: list[dict], tags: tuple, unit: str, span) -> list[dict]:
     """The best tag's rows for one kind of period, newest first, one row per period.
 
     "Best" is the tag whose newest row ends last (the first listed wins a tie); within a
-    period the most recently filed row wins, so restated figures replace the old ones."""
+    period the most recently filed row wins, so restated figures replace the old ones. A company
+    that moved from US to IFRS reporting has both tag sets: the newer figures win."""
     best: list[dict] = []
-    for tag in tags:
+    for taxonomy, tag in ((t, tag) for t in taxonomies for tag in tags):
         rows: dict[tuple, dict] = {}
-        for raw in gaap.get(tag, {}).get("units", {}).get(unit, []):
+        for raw in taxonomy.get(tag, {}).get("units", {}).get(unit, []):
             try:
                 value = raw["val"]
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     continue
-                if not str(raw.get("form", "")).startswith("10-"):
+                if not str(raw.get("form", "")).startswith(ANNUAL_FORMS):
                     continue
                 end = _day(raw["end"])
                 start = _day(raw["start"]) if "start" in raw else None
@@ -87,14 +115,17 @@ def _series(gaap: dict, tags: tuple, unit: str, span) -> list[dict]:
 
 
 def _money(value: float, unit: str) -> str:
+    """"$47.94B" for dollars; any other currency is named ("DKK 290.40B"), never shown as dollars."""
     sign = "-" if value < 0 else ""
     amount = abs(value)
-    if unit == "USD/shares":
-        return f"{sign}${amount:.2f}"
+    currency = unit.removesuffix("/shares")
+    mark = "$" if currency == "USD" else f"{currency} "
+    if unit.endswith("/shares"):
+        return f"{sign}{mark}{amount:.2f}"
     for size, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
         if amount >= size:
-            return f"{sign}${amount / size:.2f}{suffix}"
-    return f"{sign}${amount:,.0f}"
+            return f"{sign}{mark}{amount / size:.2f}{suffix}"
+    return f"{sign}{mark}{amount:,.0f}"
 
 
 def _change(new: float, old: float) -> float | None:
@@ -109,18 +140,21 @@ def _a_year_earlier(rows: list[dict], row: dict) -> dict | None:
 def build(symbol: str, info: sec_tickers.TickerInfo, data: dict) -> dict:
     """The compact answer for one company from its raw company-facts document."""
     facts_root = data.get("facts") if isinstance(data, dict) else None
-    gaap = facts_root.get("us-gaap") if isinstance(facts_root, dict) else None
+    taxonomies = [t for name in TAXONOMIES if isinstance(facts_root, dict)
+                  and isinstance(t := facts_root.get(name), dict) and t]
     out: dict = {"symbol": symbol, "listed": True, "kind": "stock", "name": info.title, "facts": [], "derived": []}
-    if not isinstance(gaap, dict) or not gaap:
+    if not taxonomies:
         return out
+    currency = _currency(taxonomies)
 
     lines = []  # (label, kind, rows, unit)
-    for label, tags, unit in FLOWS:
-        lines.append((label, "year", _series(gaap, tags, unit, YEAR), unit))
+    for label, tags, shape in FLOWS:
+        unit = currency + "/shares" if shape == "per share" else currency
+        lines.append((label, "year", _series(taxonomies, tags, unit, YEAR), unit))
         if label != "Operating cash flow":
-            lines.append((label, "quarter", _series(gaap, tags, unit, QUARTER), unit))
+            lines.append((label, "quarter", _series(taxonomies, tags, unit, QUARTER), unit))
     for label, tags in BALANCE:
-        lines.append((label, "point", _series(gaap, tags, "USD", POINT), "USD"))
+        lines.append((label, "point", _series(taxonomies, tags, currency, POINT), currency))
     newest = max((rows[0]["end"] for _, _, rows, _ in lines if rows), default=None)
     if newest is None:
         return out
@@ -161,6 +195,7 @@ def build(symbol: str, info: sec_tickers.TickerInfo, data: dict) -> dict:
                     f"{label} margin was {round(same['value'] / revenue[0]['value'] * 100, 1)}% of revenue "
                     f"for the {wording} {same['end']}")
     out["as_of"] = str(newest)
+    out["currency"] = currency
     return out
 
 

@@ -107,3 +107,16 @@ def test_everyday_words_and_acronyms_that_are_also_fund_tickers_are_never_looked
     assert v1.chat_new_symbols("WHAT IS THE RATE ON AN INDEX FUND AT HIGH TAX? ESG IRS HOLD", set()) == []
     assert not words & set(asked)
     assert v1.chat_new_symbols("is $at a good one", set()) == ["AT"]  # a dollar sign still names the ticker
+
+
+def test_a_foreign_companys_currency_reaches_the_model_with_the_rule_to_name_it(monkeypatch) -> None:
+    novo = {"symbol": "NVO", "listed": True, "name": "NOVO NORDISK A S", "as_of": "2025-12-31", "currency": "DKK",
+            "facts": [{"item": "Revenue", "period": "year ended 2025-12-31", "value": "DKK 309.06B", "tag": "Revenue",
+                       "form": "20-F", "filed": "2026-02-04"}], "derived": []}
+    monkeypatch.setattr(v1, "_http", Scraper(body=novo))
+
+    assert v1.fundamentals("NVO")["reports_in"] == "DKK"
+    prompt = _chat(monkeypatch, "How is NVO doing?")["messages"][0]["content"]
+
+    assert '"reports_in": "DKK"' in prompt and "DKK 309.06B" in prompt
+    assert "never compare or add figures in different currencies" in prompt
