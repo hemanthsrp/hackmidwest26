@@ -14,7 +14,7 @@ from .pipeline import divergence
 from .pipeline.ingest import IngestPartialFailure, IngestResult, InvalidSymbolError, ingest_symbol, validate_symbol
 from .scheduler import Scheduler, build_owner_lock
 from .sources import price_history
-from .sources import crypto, sec_facts, sec_funds, sec_tickers
+from .sources import crypto, quotes, sec_facts, sec_funds, sec_tickers
 from .sources.sec_edgar import _pace
 from .sources.base import SourceUnavailableError, declared_user_agent, sanitize_error
 from .storage.store import get_store
@@ -278,14 +278,13 @@ def get_price_history(
 ):
     """Daily closes for charting. Live Yahoo Finance only: no fixture fallback,
     so a provider failure is a 503 rather than invented prices."""
-    try:
-        validated = validate_symbol(symbol)
-    except InvalidSymbolError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    validated = symbol.strip().upper()  # any exchange's ticker, not only US ones (7203.T, MC.PA)
+    if not quotes.SYMBOL.fullmatch(validated):
+        raise HTTPException(status_code=400, detail=f"invalid symbol: {symbol!r}")
     if range not in price_history.RANGES:
         raise HTTPException(status_code=400, detail=f"range must be one of {', '.join(price_history.RANGES)}")
     try:
-        points = price_history.fetch_live(validated, range)
+        points, currency = price_history.fetch(validated, range)
     except SourceUnavailableError as exc:
         return JSONResponse(
             status_code=503,
@@ -298,11 +297,44 @@ def get_price_history(
         "range": range,
         "interval": "1d",
         "price_field": "close",
+        "currency": currency,
         "source": price_history.SOURCE,
         "data_mode": "live",
         "as_of": points[-1]["t"],
         "points": points,
     }
+
+
+def _provider_down(exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"error": {"code": "provider_unavailable", "message": sanitize_error(exc), "retryable": True}},
+    )
+
+
+@app.get("/quote-search", response_model=None)
+def search_quotes(q: str = Query(..., min_length=2, max_length=60)):
+    """Stocks and ETFs on any exchange matching a name or ticker (Yahoo; closed testing only)."""
+    if not get_settings().yahoo_quotes_enabled:
+        raise HTTPException(status_code=404, detail="Quotes are switched off")
+    try:
+        return {"results": quotes.search(q), "source": quotes.SOURCE, "note": quotes.NOTE}
+    except SourceUnavailableError as exc:
+        return _provider_down(exc)
+
+
+@app.get("/quote/{symbol}", response_model=None)
+def get_quote(symbol: str):
+    """The latest quote for one stock on any exchange (Yahoo; closed testing only, never real-time)."""
+    if not get_settings().yahoo_quotes_enabled:
+        raise HTTPException(status_code=404, detail="Quotes are switched off")
+    wanted = symbol.strip().upper()
+    if not quotes.SYMBOL.fullmatch(wanted):
+        raise HTTPException(status_code=400, detail=f"invalid symbol: {symbol!r}")
+    try:
+        return quotes.fetch(wanted)
+    except SourceUnavailableError as exc:
+        return _provider_down(exc)
 
 
 @app.get("/divergence")

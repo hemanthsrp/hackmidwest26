@@ -37,6 +37,7 @@ import {
 } from "@/lib/portfolio";
 import { useApp } from "./shell";
 import { ResearchAssessment } from "./research-assessment";
+import { ForeignStockSearch, formatPrice, isForeignSymbol, LiveQuote } from "./live-quote";
 function Badge({ stance }: { stance: string }) {
   return (
     <span className={`badge ${stance.toLowerCase()}`}>
@@ -494,6 +495,7 @@ export function Trending() {
           </button>
         ))}
       </div>
+      {!demo && <ForeignStockSearch />}
       <div className="section-title">
         <h2>
           {section === "All"
@@ -765,11 +767,12 @@ function LiveStockChart({ symbol }: { symbol: string }) {
       const r = await fetch(`/api/service/stocks/${symbol}/history?range=${range}`);
       if (!r.ok) throw new Error("Price history unavailable");
       return r.json() as Promise<{
-        data: { points: HistoryPoint[]; source: string; as_of: string };
+        data: { points: HistoryPoint[]; source: string; as_of: string; currency?: string };
       }>;
     },
   });
   const history = q.data?.data;
+  const currency = history?.currency ?? "USD";
   const points = history?.points ?? [];
   const last = points.at(-1);
   const change =
@@ -779,7 +782,7 @@ function LiveStockChart({ symbol }: { symbol: string }) {
       {last && (
         <div className="card-row">
           <div>
-            <div className="portfolio-value">{money(last.close)}</div>
+            <div className="portfolio-value">{formatPrice(last.close, currency)}</div>
             <span className={change >= 0 ? "positive" : "negative"}>
               {pct(change)} over {range}
             </span>
@@ -799,7 +802,7 @@ function LiveStockChart({ symbol }: { symbol: string }) {
             <XAxis dataKey="t" hide />
             <YAxis hide domain={["dataMin - 1", "dataMax + 1"]} />
             <Tooltip
-              formatter={(v) => money(Number(v))}
+              formatter={(v) => formatPrice(Number(v), currency)}
               labelFormatter={(t) =>
                 new Date(String(t)).toLocaleDateString("en-US", {
                   month: "short",
@@ -848,6 +851,7 @@ function LiveStockChart({ symbol }: { symbol: string }) {
 export function StockDetail({ symbol }: { symbol: string }) {
   const { demo } = useApp();
   const s = stocks.find((s) => s.symbol === symbol);
+  const foreign = isForeignSymbol(symbol);
   const [range, setRange] = useState("1M");
   return (
     <>
@@ -909,8 +913,18 @@ export function StockDetail({ symbol }: { symbol: string }) {
           </div>
         </section>
       )}
+      {!demo && foreign && <LiveQuote symbol={symbol} />}
       {!demo && <LiveStockChart symbol={symbol} />}
-      <ResearchAssessment symbol={symbol} />
+      {foreign ? (
+        !demo && (
+          <p className="quote-note">
+            Folio’s news and research cover US-listed stocks. For a stock on another exchange you get the quote
+            and the daily chart.
+          </p>
+        )
+      ) : (
+        <ResearchAssessment symbol={symbol} />
+      )}
       {demo && (
         <>
           <SectionTitle title="Related stories" />
