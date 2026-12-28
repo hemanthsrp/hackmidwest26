@@ -1,6 +1,8 @@
 """Chat answers about coins from live market figures: which words name a coin, that a coin is
 never treated as a stock to ingest, and that chat still answers when the figures are missing."""
 
+import json
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -11,11 +13,11 @@ from test_chat_new_symbols import _chat
 from test_v1 import database, headers  # noqa: F401  (auth helpers and DB fixture)
 
 COINS = [{"symbol": s, "name": n} for s, n in (
-    ("BTC", "Bitcoin"), ("ETH", "Ethereum"), ("SOL", "Solana"), ("LINK", "Chainlink"), ("NEAR", "Near Protocol"),
+    ("BTC", "Bitcoin"), ("ETH", "Ethereum"), ("SOL", "Solana"), ("LINK", "Chainlink"), ("NEAR", "NEAR Protocol"), ("XLM", "Stellar"), ("QNT", "Quant"), ("HYPE", "Hyperliquid"), ("UNI", "Uniswap"),
     ("BCH", "Bitcoin Cash"), ("CC", "Canton Network"), ("TRX", "TRON"))]
 BTC = {
-    "symbol": "BTC", "listed": True, "kind": "crypto", "name": "Bitcoin", "as_of": "2026-12-26", "derived": ["The price is 60.9% below its all-time high of $126,173.18 (2025-10-06)"],
-    "facts": [{"item": "Price (US dollars)", "period": "as of 2026-12-26 08:11 UTC", "value": "$49,286.69", "tag": "price", "form": "CoinPaprika", "filed": "2026-12-26"}],
+    "symbol": "BTC", "listed": True, "kind": "crypto", "name": "Bitcoin", "source": "CoinGecko", "as_of": "2026-12-26", "derived": ["The price is 60.9% below its all-time high of $126,173.18 (2025-10-06)"],
+    "facts": [{"item": "Price (US dollars)", "period": "as of 2026-12-26 08:11 UTC", "value": "$49,286.69", "tag": "price", "form": "CoinGecko", "filed": "2026-12-26"}],
 }
 
 
@@ -90,7 +92,7 @@ def test_figures_are_trimmed_for_the_model_and_remembered_ten_minutes(monkeypatc
 
     first = v1.crypto_figures("BTC")
 
-    assert first == {"name": "Bitcoin", "as_of": "2026-12-26", "worked_out": BTC["derived"],
+    assert first == {"name": "Bitcoin", "source": "CoinGecko", "as_of": "2026-12-26", "worked_out": BTC["derived"],
                      "figures": [{"item": "Price (US dollars)", "period": "as of 2026-12-26 08:11 UTC", "value": "$49,286.69"}]}
     assert v1.crypto_figures("BTC") == first and len(scraper.urls) == 1
 
@@ -155,3 +157,41 @@ def test_a_coin_question_is_not_padded_with_the_users_holdings(monkeypatch) -> N
 
     context = _chat(monkeypatch, "What is the weather like?")["messages"][0]["content"].split("Context: ", 1)[1]
     assert '"symbol": "AAPL"' in context  # without a coin, holdings still answer a general question
+
+
+def test_coin_names_that_are_ordinary_words_need_their_own_capital_or_the_ticker(monkeypatch) -> None:
+    monkeypatch.setattr(v1, "_http", Scraper())
+
+    assert v1.chat_crypto("how was the stellar quarter for the quant model?") == []
+    assert v1.chat_crypto("Stellar looks cheap, Quant does not") == ["XLM", "QNT"]
+    assert v1.chat_crypto("XLM and $qnt") == ["XLM", "QNT"]
+    assert v1.chat_crypto("all the HYPE and UNI students") == []  # also tickers, but here just words
+    assert v1.chat_crypto("tell me about hyperliquid and $uni") == ["HYPE", "UNI"]
+
+
+def test_the_credit_for_the_data_provider_is_sent_with_the_answer_not_left_to_the_model(monkeypatch) -> None:
+    monkeypatch.setattr(v1, "_http", Scraper())
+    monkeypatch.setattr(v1.InferenceSettings, "from_environ", lambda _: type("S", (), {"base_url": "http://x", "api_key": "k", "chat_model": "m"})())
+
+    class Stream:
+        is_success = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_lines(self):
+            return iter(['data: {"choices":[{"delta":{"content":"ok"}}]}', "data: [DONE]"])
+
+    monkeypatch.setattr(v1.httpx, "stream", lambda *a, **k: Stream())
+    monkeypatch.setattr(v1, "assess_cached", lambda symbol: {"symbol": symbol, "evidence": [], "signals": [], "assessment": {"label": "hold"}})
+    monkeypatch.setattr(v1, "chat_matches", lambda symbol, question: [])
+
+    def done(message):
+        text = TestClient(app).post("/v1/chat/stream", headers=headers(), json={"message": message, "preferences": {}}).text
+        return json.loads(text.split("\n\n")[-2].removeprefix("data: "))
+
+    assert done("What is BTC at?")["sources"] == ["CoinGecko"]
+    assert done("How is AAPL doing?")["sources"] == []  # no coin, no credit

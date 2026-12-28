@@ -195,3 +195,13 @@ def test_crypto_routes_report_a_provider_outage_as_503(client, monkeypatch):
     monkeypatch.setattr(crypto, "fetch", down)
     assert client.get("/crypto").status_code == 503
     assert client.get("/crypto/BTC").status_code == 503
+
+    from scraper_analysis.sources.base import SourceUnavailableError
+
+    def needs_key(*_args):
+        raise SourceUnavailableError("COINGECKO_API_KEY is required on this deployment")
+
+    monkeypatch.setattr(crypto, "top", needs_key)
+    monkeypatch.setattr(crypto, "fetch", needs_key)
+    assert client.get("/crypto").status_code == 503  # a hosted stack without a key turns crypto off
+    assert client.get("/crypto/BTC").status_code == 503

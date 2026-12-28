@@ -240,7 +240,7 @@ def get_crypto_coins() -> dict:
     try:
         with _crypto_client() as client:
             return {"coins": crypto.top(client)}
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
         raise HTTPException(status_code=503, detail="Crypto data unavailable") from exc
 
 
@@ -252,7 +252,7 @@ def get_crypto(symbol: str) -> dict:
     try:
         with _crypto_client() as client:
             return crypto.fetch(symbol, client)
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, ValueError, SourceUnavailableError) as exc:
         raise HTTPException(status_code=503, detail="Crypto data unavailable") from exc
 
 

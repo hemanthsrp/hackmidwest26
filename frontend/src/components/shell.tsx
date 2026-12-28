@@ -22,6 +22,7 @@ import {
 import { defaultPreferences, type Preferences } from "@/lib/market";
 import { Settings } from "./settings";
 import { Notifications } from "./notifications";
+import { DataCredits } from "./data-credits";
 import { MarkdownText } from "./markdown";
 type AppContext = {
   preferences: Preferences;
@@ -231,6 +232,7 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   citations?: { symbol: string; label: string }[];
+  sources?: string[];
 };
 function Chat() {
   const { demo, preferences } = useApp();
@@ -296,6 +298,7 @@ function Chat() {
             content?: string;
             message?: string;
             citations?: { symbol: string; label: string }[];
+            sources?: string[];
           };
           if (event.type === "delta" && event.content)
             setMessages((m) => {
@@ -308,7 +311,10 @@ function Chat() {
             setMessages((m) => {
               const last = m.at(-1);
               return last
-                ? [...m.slice(0, -1), { ...last, citations: event.citations || [] }]
+                ? [
+                    ...m.slice(0, -1),
+                    { ...last, citations: event.citations || [], sources: event.sources || [] },
+                  ]
                 : m;
             });
           if (event.type === "error")
@@ -408,6 +414,7 @@ function Chat() {
                   <ArrowUpRight size={12} />
                 </Link>
               ))}
+              <DataCredits sources={m.sources} />
             </div>
           ))
         )}

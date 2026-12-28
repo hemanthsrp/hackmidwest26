@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     reddit_user_agent: str = "scraper-analysis/0.1 (hackathon research demo)"
 
     news_api_key: str | None = None
+    # CoinGecko paid-plan key for crypto figures. Blank uses CoinGecko's keyless public API, which is
+    # for local development only; the hosted stack sets crypto_requires_key so it never does that.
+    coingecko_api_key: str | None = None
+    crypto_requires_key: bool = False
     # Exa is an optional, bounded article-research provider. Its key is read
     # only by the agentic-search package from EXA_API_KEY; this flag prevents
     # accidental provider calls in environments that merely carry a key.
