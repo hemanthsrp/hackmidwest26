@@ -45,6 +45,8 @@ services:
       # Crypto figures need COINGECKO_API_KEY (in scraper-analysis.env) here: the keyless public
       # API is not licensed for a site other people use, so without a key crypto is switched off.
       CRYPTO_REQUIRES_KEY: "true"
+      # Quotes for stocks on other exchanges (Yahoo, unofficial; closed test, see docs/COMPLIANCE.md).
+      YAHOO_QUOTES_ENABLED: ${YAHOO_QUOTES_ENABLED:-true}
       # SEC (and the congressional sites) ask for a declared contact; the scraper
       # refuses to call them with the placeholder. Required, so a deploy cannot
       # come up ingesting nothing from them.
