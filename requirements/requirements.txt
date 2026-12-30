@@ -22,11 +22,11 @@ aws-bedrock-token-generator==1.1.0
     # via strands-agents
 beautifulsoup4==4.15.0
     # via yfinance
-boto3==1.44.19
+boto3==1.45.8
     # via
     #   scraper-analysis
     #   strands-agents
-botocore==1.44.19
+botocore==1.45.8
     # via
     #   aws-bedrock-token-generator
     #   boto3
@@ -60,7 +60,7 @@ cryptography==50.0.2
     #   pdfminer-six
     #   pyjwt
     #   research-api
-curl-cffi==0.17.0
+curl-cffi==0.17.1
     # via yfinance
 cycler==0.12.1
     # via matplotlib
@@ -68,7 +68,7 @@ dateparser==1.5.1
     # via htmldate
 docstring-parser==0.18.0
     # via strands-agents
-fastapi==0.165.2
+fastapi==0.169.0
     # via
     #   hackmidwest-volatility-surface-builder
     #   research-api
@@ -84,7 +84,7 @@ htmldate==1.11.0
     # via trafilatura
 httpcore==1.0.9
     # via httpx
-httpcore2==2.18.0
+httpcore2==2.18.2
     # via httpx2
 httptools==0.9.0
     # via uvicorn
@@ -94,12 +94,12 @@ httpx==0.29.0
     #   research-api
     #   scraper-analysis
     #   strands-agents
-httpx2==2.18.0
+httpx2==2.18.2
     # via
     #   mcp
     #   openai
     #   typesafe-sdk
-idna==3.21
+idna==3.22
     # via
     #   anyio
     #   httpx
@@ -107,7 +107,7 @@ idna==3.21
     #   requests
 iniconfig==2.3.1
     # via pytest
-jiter==0.19.0
+jiter==0.21.0
     # via openai
 jmespath==1.1.0
     # via
@@ -128,14 +128,14 @@ lxml==6.2.1
     #   yfinance
 matplotlib==3.11.2
     # via hackmidwest-volatility-surface-builder
-mcp==2.3.0
+mcp==2.4.1
     # via
     #   jev-tool
     #   strands-agents
     #   yahoo-finance-mcp
-mcp-types==2.3.0
+mcp-types==2.4.1
     # via mcp
-narwhals==2.30.0
+narwhals==2.31.0
     # via plotly
 numpy==2.5.5
     # via
@@ -145,9 +145,9 @@ numpy==2.5.5
     #   pandas
     #   scipy
     #   yfinance
-openai==3.65.0
+openai==3.76.1
     # via strands-agents
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via
     #   fastapi
     #   mcp
@@ -160,7 +160,7 @@ opentelemetry-instrumentation==0.67b1
     # via opentelemetry-instrumentation-threading
 opentelemetry-instrumentation-threading==0.67b1
     # via strands-agents
-opentelemetry-sdk==1.46.1
+opentelemetry-sdk==1.46.2
     # via strands-agents
 opentelemetry-semantic-conventions==0.67b1
     # via
@@ -181,7 +181,7 @@ pdfminer-six==20260107
     # via pdfplumber
 pdfplumber==0.11.11
     # via scraper-analysis
-peewee==4.5.3
+peewee==4.5.5
     # via yfinance
 pgvector==0.5.1
     # via scraper-analysis
@@ -189,20 +189,20 @@ pillow==13.0.0
     # via
     #   matplotlib
     #   pdfplumber
-platformdirs==4.14.9
+platformdirs==4.16.0
     # via yfinance
-plotly==7.2.0
+plotly==7.3.0
     # via hackmidwest-volatility-surface-builder
 pluggy==1.7.0
     # via pytest
-protobuf==7.36.2
+protobuf==7.37.1
     # via yfinance
-psycopg==3.3.9
+psycopg==3.3.11
     # via
     #   decision-maker
     #   research-api
     #   scraper-analysis
-psycopg-binary==3.3.9
+psycopg-binary==3.3.11
     # via psycopg
 pycparser==3.12
     # via cffi
@@ -223,13 +223,13 @@ pydantic-core==2.50.5
     #   typesafe-sdk
 pydantic-settings==2.16.4
     # via scraper-analysis
-pygments==2.21.0
+pygments==2.21.1
     # via pytest
 pyjwt==2.15.1
     # via mcp
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via matplotlib
-pypdfium2==5.15.2
+pypdfium2==5.16.1
     # via pdfplumber
 pytest==9.2.0
     # via
@@ -251,17 +251,17 @@ python-dateutil==2.9.0.post0
     #   matplotlib
     #   pandas
     #   scraper-analysis
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   pydantic-settings
     #   uvicorn
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via mcp
 pytz==2026.6
     # via
     #   dateparser
     #   yfinance
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
     #   strands-agents
     #   uvicorn
@@ -273,13 +273,13 @@ regex==2026.12.31
     # via dateparser
 requests==2.34.2
     # via yfinance
-rpds-py==2026.9.1
+rpds-py==2026.12.2
     # via
     #   jsonschema
     #   referencing
-ruff==0.17.6
+ruff==0.17.8
     # via scraper-analysis
-s3transfer==0.19.3
+s3transfer==0.19.5
     # via boto3
 scipy==1.18.1
     # via hackmidwest-volatility-surface-builder
@@ -287,7 +287,7 @@ six==1.17.0
     # via python-dateutil
 sniffio==1.3.1
     # via openai
-soupsieve==4.1.4
+soupsieve==4.1.6
     # via beautifulsoup4
 sqlalchemy==2.1.10
     # via
@@ -295,12 +295,12 @@ sqlalchemy==2.1.10
     #   scraper-analysis
 sse-starlette==3.7.1
     # via mcp
-starlette==1.10.0
+starlette==1.11.2
     # via
     #   fastapi
     #   mcp
     #   sse-starlette
-strands-agents==1.69.0
+strands-agents==1.71.0
     # via
     #   decision-maker
     #   jev-tool
@@ -350,20 +350,20 @@ tzdata==2026.6
     # via scraper-analysis
 tzlocal==5.4.5
     # via dateparser
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   botocore
     #   courlan
     #   htmldate
     #   requests
     #   trafilatura
-uvicorn==0.55.0
+uvicorn==0.58.0
     # via
     #   hackmidwest-volatility-surface-builder
     #   mcp
     #   research-api
     #   scraper-analysis
-uvloop==0.23.0
+uvloop==0.24.0
     # via uvicorn
 watchdog==6.0.0
     # via strands-agents
@@ -377,7 +377,7 @@ wrapt==2.5.2
     # via
     #   opentelemetry-instrumentation
     #   opentelemetry-instrumentation-threading
-yfinance==1.8.0
+yfinance==1.9.0
     # via
     #   hackmidwest-volatility-surface-builder
     #   scraper-analysis
